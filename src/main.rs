@@ -3,58 +3,70 @@
 
 //! 程序入口：初始化日志、解析参数并启动应用。
 
-mod app;
-mod appicon;
-mod appmsg;
-mod clock;
-mod config;
-mod crash;
-mod dock;
-mod dockview;
-mod egui_soft;
-mod guard;
-mod traymsg;
-mod trayhost;
-mod flyout;
-mod clipboard;
-mod hide;
-mod hotkey;
-mod json;
-mod lyric;
-mod mail;
-mod mailview;
-mod music;
-mod musicbar;
-mod musicbarview;
-mod net;
-mod notify;
-mod notifycenter;
-mod wintoast;
-mod panel;
-mod panelview;
-mod pillui;
-mod render;
-mod settings;
-mod settingsui;
-mod startmenu;
-mod store;
-mod syspanel;
-mod widgetbarview;
-mod theme;
-mod trace;
-mod tray;
-mod traydetect;
-mod banner;
-mod usb;
-mod wechatmsg;
-mod wxhover;
-mod wechatsnap;
-mod weather;
-mod weathercard;
-mod widgetbar;
-mod version;
+// 源码按职责分在 6 个子目录；#[path] 只改物理位置，模块名保持 crate 根级，
+// 所有 `crate::xxx` 引用不受影响（见 docs/FILEMAP.md）。
+// ── core：程序骨架与基础设施 ──────────────────────────────
+#[path = "core/app.rs"] mod app;
+#[path = "core/appmsg.rs"] mod appmsg;
+#[path = "core/config.rs"] mod config;
+#[path = "core/crash.rs"] mod crash;
+#[path = "core/guard.rs"] mod guard;
+#[path = "core/settings.rs"] mod settings;
+#[path = "core/store.rs"] mod store;
+#[path = "core/trace.rs"] mod trace;
+#[path = "core/version.rs"] mod version;
 
-mod window;
+// ── platform：Windows 外壳对接 ────────────────────────────
+#[path = "platform/appicon.rs"] mod appicon;
+#[path = "platform/flyout.rs"] mod flyout;
+#[path = "platform/hide.rs"] mod hide;
+#[path = "platform/hotkey.rs"] mod hotkey;
+#[path = "platform/startmenu.rs"] mod startmenu;
+#[path = "platform/syspanel.rs"] mod syspanel;
+#[path = "platform/tray.rs"] mod tray;
+#[path = "platform/traydetect.rs"] mod traydetect;
+#[path = "platform/trayhost.rs"] mod trayhost;
+#[path = "platform/traymsg.rs"] mod traymsg;
+#[path = "platform/window.rs"] mod window;
+
+// ── ui：渲染后端 / 主题 / 设置页 ──────────────────────────
+#[path = "ui/dockview.rs"] mod dockview;
+#[path = "ui/egui_soft.rs"] mod egui_soft;
+#[path = "ui/musicbarview.rs"] mod musicbarview;
+#[path = "ui/panelview.rs"] mod panelview;
+#[path = "ui/pillui.rs"] mod pillui;
+#[path = "ui/render.rs"] mod render;
+#[path = "ui/settingsui.rs"] mod settingsui;
+#[path = "ui/theme.rs"] mod theme;
+#[path = "ui/widgetbarview.rs"] mod widgetbarview;
+
+// ── widgets：悬浮窗实体 ──────────────────────────────────
+#[path = "widgets/banner.rs"] mod banner;
+#[path = "widgets/dock.rs"] mod dock;
+#[path = "widgets/mailview.rs"] mod mailview;
+#[path = "widgets/musicbar.rs"] mod musicbar;
+#[path = "widgets/panel.rs"] mod panel;
+#[path = "widgets/weathercard.rs"] mod weathercard;
+#[path = "widgets/widgetbar.rs"] mod widgetbar;
+
+// ── data：数据层与后台采集 ────────────────────────────────
+#[path = "data/clipboard.rs"] mod clipboard;
+#[path = "data/clock.rs"] mod clock;
+#[path = "data/lyric.rs"] mod lyric;
+#[path = "data/mail.rs"] mod mail;
+#[path = "data/music.rs"] mod music;
+#[path = "data/notifycenter.rs"] mod notifycenter;
+#[path = "data/usb.rs"] mod usb;
+#[path = "data/weather.rs"] mod weather;
+#[path = "data/wechatmsg.rs"] mod wechatmsg;
+#[path = "data/wechatsnap.rs"] mod wechatsnap;
+#[path = "data/wxhover.rs"] mod wxhover;
+
+// ── utils：通用工具 ──────────────────────────────────────
+#[path = "utils/json.rs"] mod json;
+#[path = "utils/net.rs"] mod net;
+#[path = "utils/notify.rs"] mod notify;
+#[path = "utils/wintoast.rs"] mod wintoast;
 
 fn main() {
     trace::init();

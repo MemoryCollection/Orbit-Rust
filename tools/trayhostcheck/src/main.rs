@@ -11,7 +11,10 @@ macro_rules! vlog { ($($a:tt)*) => { println!($($a)*) }; }
 mod tray {
     pub fn exe_of_pid(_pid: u32) -> String { String::new() }
 }
-#[path = "../../../src/trayhost.rs"]
+mod trace {
+    pub fn verbose() -> bool { false }
+}
+#[path = "../../../src/platform/trayhost.rs"]
 mod trayhost;
 
 fn main() {

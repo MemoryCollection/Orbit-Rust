@@ -113,7 +113,7 @@ pub fn paint(
                     );
                     rects_pt.push([rect.left(), rect.top(), rect.width(), rect.height()]);
                     if Some(i) == hovered {
-                        p.rect_filled(rect, 8.0_f32, argb(cfg::cur().hover));
+                        p.rect_filled(rect, 8.0_f32, argb(cfg::cur().surface_hover));
                     }
                     let mut cx = rect.left() + padx;
                     if !item.icon.is_empty() {
@@ -146,7 +146,7 @@ pub fn paint(
                             egui::Align2::LEFT_CENTER,
                             &item.text,
                             txt_font.clone(),
-                            argb(cfg::cur().text_body),
+                            argb(cfg::cur().text_secondary),
                         );
                     }
                 }

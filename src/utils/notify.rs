@@ -19,7 +19,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Media::Multimedia::mciSendStringW;
 
 /// 嵌入的提示音（约 36 KB）
-static SOUND_MP3: &[u8] = include_bytes!("../assets/wechat_notify.mp3");
+static SOUND_MP3: &[u8] = include_bytes!("../../assets/wechat_notify.mp3");
 /// 排队上限：突然来一大批消息时最多排这么多声，避免提示音拖到很久以后还在响
 const MAX_PENDING: u64 = 8;
 /// MCI alias（进程内唯一）

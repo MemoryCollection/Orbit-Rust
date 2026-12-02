@@ -703,7 +703,7 @@ fn swap_rb(buf: &mut [u8]) {
 /// premultiplied RGBA → premultiplied BGRA（UpdateLayeredWindow 要求）。
 ///
 /// 只换字节序，不做任何透明度处理：「界面透明度」只作用在**板面底色**上
-/// （`config::bg_alpha`），文字和图标保持原样，这样滑块拉低时只有背景透出桌面。
+/// （`config::dock_alpha`），文字和图标保持原样，这样滑块拉低时只有背景透出桌面。
 pub fn premultiplied_rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
     let mut out = vec![0u8; rgba.len()];
     for (i, chunk) in rgba.chunks_exact(4).enumerate() {

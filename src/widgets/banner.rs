@@ -816,14 +816,14 @@ fn paint(soft: &mut SoftBackend, w: i32, h: i32, scale: f32, notices: &[BannerNo
             }
             if !n.badge.is_empty() {
                 let sw = soft_text_width(soft, &n.badge, 16.5);
-                txt(&p, fw - pad - sw, top + 20.0, &n.badge, 16.5, t.text_dim);
+                txt(&p, fw - pad - sw, top + 20.0, &n.badge, 16.5, t.text_muted);
             }
             // 主行 + 副行
             let main = ellipsize(soft, &n.main, fw - pad * 2.0 - 6.0, 22.5);
-            txt(&p, pad, top + 50.0, &main, 22.5, t.text);
+            txt(&p, pad, top + 50.0, &main, 22.5, t.text_primary);
             if !n.sub.is_empty() {
                 let sub = ellipsize(soft, &n.sub, fw - pad * 2.0 - 6.0, 19.0);
-                txt(&p, pad, top + 90.0, &sub, 19.0, t.text_dim);
+                txt(&p, pad, top + 90.0, &sub, 19.0, t.text_muted);
             }
         }
     });

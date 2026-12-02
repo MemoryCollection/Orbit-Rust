@@ -288,7 +288,7 @@ pub unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
                         bh as f32,
                         // 与 dockview 的底板圆角同一口径：统一设置 + 主题上限 + 高度一半
                         (crate::settings::corner_radius()
-                            .min(cfg::cur().dock_radius)
+                            .min(cfg::cur().radius_dock)
                             .max(0.0))
                             * dock.scale
                             * settings::icon_scale(),

@@ -2,19 +2,14 @@
 //! 数值为 96 DPI 基准，物理像素 = 值 × scale。
 //!
 //! **尺寸**（字号 / 间距 / 高度）是编译期常量；**颜色与圆角**已抽到 `crate::theme`，
-//! 取法是 `cfg::cur().pill_bg` 这样——换一套主题不用改这里，设置页切换即可。
+//! 取法是 `cfg::cur().surface_dock` 这样——换一套主题不用改这里，设置页切换即可。
 
 pub use crate::theme::cur;
 
-/// 按「界面透明度」调过的**板面底色**（只改 alpha 字节，RGB 原样）。
-///
-/// 这里的语义是「背景有多不透明」：滑条 100% → 底色完全不透明（主题自带的
-/// 半透明 `pill_bg` / `panel_bg` 也不再透出桌面），滑条 50% → 板面半透明。
-///
-/// **文字、图标、描边一律不参与**：它们照原色画在板面之上，所以拉低滑条只会让
-/// 「背景」透出桌面，字和图标始终清晰可读。
-pub fn bg_alpha(c: u32) -> u32 {
-    let a = crate::settings::ui_alpha().clamp(0.0, 1.0);
+/// 把 alpha 字节设为滑杆值（只改 alpha，RGB 原样）。
+/// 文本、图标、描边、输入框等一律不走这里——滑杆只影响三个板面表面。
+fn at_alpha(c: u32, a: f32) -> u32 {
+    let a = a.clamp(0.0, 1.0);
     if a >= 0.999 {
         return opaque(c);
     }
@@ -22,9 +17,24 @@ pub fn bg_alpha(c: u32) -> u32 {
     (alpha << 24) | (c & 0x00FF_FFFF)
 }
 
-/// 胶囊 / 模块条 / 音乐条 / Dock / 开始菜单 / 横幅的板面底色（主题 `pill_bg`）。
+/// Dock 底板：alpha = 滑杆值（规格 §1.1）
+pub fn dock_alpha() -> u32 {
+    at_alpha(cur().surface_dock, crate::settings::ui_alpha())
+}
+
+/// 展开面板 / 浮层：alpha = min(1, 滑杆 + 0.15)，比 Dock 稍实，保文字对比（§1.1）
+pub fn raised_alpha() -> u32 {
+    at_alpha(cur().surface_raised, crate::settings::ui_alpha() + 0.15)
+}
+
+/// 胶囊 / 模块条 / 音乐条 / Dock / 开始菜单 / 横幅的底板色
 pub fn ui_bg_effective() -> u32 {
-    bg_alpha(cur().pill_bg)
+    dock_alpha()
+}
+
+/// 展开面板 / 浮层的底板色
+pub fn panel_bg_effective() -> u32 {
+    raised_alpha()
 }
 
 /// 只把 alpha 字节提到 0xFF，RGB 原样保留
@@ -179,7 +189,7 @@ pub const DOCK_GAP: f32 = 6.0;
 pub const DOCK_PAD_X: f32 = 12.0;
 /// 圆角半径：等于一半高度 → 完全胶囊形（高度变小时按 `min(dock_radius, 高/2)` 收）
 ///
-/// 实际值随主题变（`cfg::cur().dock_radius`），这里只保留名字方便检索。
+/// 实际值随主题变（`cfg::cur().radius_dock`），这里只保留名字方便检索。
 /// 波浪放大：光标划过时图标按与光标的距离高斯放大，最大 +45%
 pub const DOCK_WAVE_AMP: f32 = 0.45;
 /// 波浪放大的衰减半径（逻辑点）：约 1.3 个槽位，波浪覆盖相邻 2~3 个图标
@@ -259,12 +269,12 @@ pub const TRAY_FAKE_INPUT: bool = true;
 
 /// 悬停转发后，应用自己弹的预览小窗（微信那种卡片）会落在**旧托盘角**。
 /// 打开这个就把那个 tool window 摆到 Dock 正上方，并在它开着的时候一直守着别再漂回去。
-/// 移植自 C# 版 Orbit 的 `HoverFlyoutRelocator`，实现见 `src/flyout.rs`。
+/// 移植自 C# 版 Orbit 的 `HoverFlyoutRelocator`，实现见 `src/platform/flyout.rs`。
 pub const TRAY_RELOCATE_FLYOUT: bool = true;
 
 /// 右键托盘图标后，应用弹的原生菜单（#32768）就落在注入坐标（= Dock 图标上），
 /// 而 Dock 是 topmost，菜单会被压住一部分。打开这个就在菜单出现时把它挪到
-/// 紧贴 Dock 边缘的位置（跟随鼠标方向），实现见 `src/flyout.rs::watch_menu`。
+/// 紧贴 Dock 边缘的位置（跟随鼠标方向），实现见 `src/platform/flyout.rs::watch_menu`。
 pub const TRAY_RELOCATE_MENU: bool = true;
 
 // ---------- 悬停提示条（托盘/任务图标 tooltip）----------

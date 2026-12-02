@@ -838,7 +838,7 @@ fn paint(
                 egui::vec2(r[2], r[3]),
             );
             if Some(i) == hover_tile {
-                p.rect_filled(rect, egui::CornerRadius::same(10), argb(t.hover));
+                p.rect_filled(rect, egui::CornerRadius::same(10), argb(t.surface_hover));
             }
             let cx = rect.center().x;
             let k = rect.height() / TILE; // 相对默认 88 高的缩放，列数变化时图标/文字等比
@@ -868,7 +868,7 @@ fn paint(
                     egui::Align2::CENTER_CENTER,
                     &first,
                     egui::FontId::proportional(20.0),
-                    argb(t.text),
+                    argb(t.text_primary),
                 );
             }
             let label = ellipsize(soft, name, rect.width() - 6.0, 12.0);
@@ -877,7 +877,7 @@ fn paint(
                 egui::Align2::CENTER_CENTER,
                 &label,
                 egui::FontId::proportional(12.0),
-                argb(t.text_body),
+                argb(t.text_secondary),
             );
         }
 
@@ -886,7 +886,7 @@ fn paint(
         let div_y = bar_y - GRID_BAR_GAP + 0.5;
         p.line_segment(
             [egui::pos2(PAD, div_y), egui::pos2(fw - PAD, div_y)],
-            egui::Stroke::new(1.0, argb(t.divider)),
+            egui::Stroke::new(1.0, argb(t.border_subtle)),
         );
 
         // ---- 下栏：关机 / 设置 / 系统 ----
@@ -898,10 +898,10 @@ fn paint(
             );
             let hovered = Some(i) == hover_btn;
             if hovered {
-                p.rect_filled(rect, egui::CornerRadius::same(10), argb(t.hover));
+                p.rect_filled(rect, egui::CornerRadius::same(10), argb(t.surface_hover));
             }
             let cx = rect.center().x;
-            let icon_color = argb(if hovered { t.text } else { t.text_dim });
+            let icon_color = argb(if hovered { t.text_primary } else { t.text_muted });
             let icon_center = egui::pos2(cx, rect.min.y + 20.0);
             match i {
                 0 => draw_power_icon(&p, icon_center, icon_color),
@@ -912,7 +912,7 @@ fn paint(
                 egui::Align2::CENTER_CENTER,
                 *label,
                 egui::FontId::proportional(12.0),
-                argb(t.text_body),
+                argb(t.text_secondary),
             );
         }
 
@@ -926,13 +926,13 @@ fn paint(
             );
             // 实底 + 细描边 + 一点柔光，盖住下面的格子。
             // 底色跟着「界面透明度」走，但比板面再深一档（+40），否则底下的格子会透上来。
-            let card_bg = cfg::bg_alpha(t.panel_bg);
+            let card_bg = cfg::panel_bg_effective();
             let card_a = (((card_bg >> 24) + 40).min(255) << 24) | (card_bg & 0x00FF_FFFF);
             p.rect_filled(card, egui::CornerRadius::same(10), argb(card_a));
             p.rect_stroke(
                 card,
                 egui::CornerRadius::same(10),
-                egui::Stroke::new(1.0, argb(t.panel_border)),
+                egui::Stroke::new(1.0, argb(t.border_strong)),
                 egui::StrokeKind::Inside,
             );
             for (i, label) in POWER_LABELS.iter().enumerate() {
@@ -942,16 +942,16 @@ fn paint(
                     egui::vec2(r[2], r[3]),
                 );
                 if Some(i) == hover_power {
-                    p.rect_filled(row, egui::CornerRadius::same(8), argb(t.hover));
+                    p.rect_filled(row, egui::CornerRadius::same(8), argb(t.surface_hover));
                 }
-                let icon_color = argb(if Some(i) == hover_power { t.text } else { t.text_dim });
+                let icon_color = argb(if Some(i) == hover_power { t.text_primary } else { t.text_muted });
                 draw_power_icon(&p, egui::pos2(row.min.x + 16.0, row.center().y), icon_color);
                 p.text(
                     egui::pos2(row.min.x + 32.0, row.center().y),
                     egui::Align2::LEFT_CENTER,
                     *label,
                     egui::FontId::proportional(13.0),
-                    argb(t.text_body),
+                    argb(t.text_secondary),
                 );
             }
         }

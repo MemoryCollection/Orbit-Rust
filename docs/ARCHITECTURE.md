@@ -2,7 +2,7 @@
 
 悬浮任务栏：顶部胶囊（时钟/日期 + 可分离出去的模块条 + 展开面板）+ 胶囊旁的音乐条（旋转封面 + 歌词）+ 底部 Dock（钉选与运行中应用）浮在所有窗口上方，不占用工作区。目标 Win11 23H2 (22631)、主屏、低内存（原生 Win32 + egui 软件后端，无 WebView）。**UI 绘制已全部迁到 egui**：各窗口用 egui 立即模式布局 → epaint 网格 → 公共软件光栅化（`egui_soft`）→ 预乘 RGBA → `render::present()`（UpdateLayeredWindow）；`render.rs` 只剩图标捕获/缩放、封面旋转、文本测量等非绘制能力。胶囊支持统一「界面透明度」（除天气卡片外所有界面共用一个值）与两种形状（悬浮 / 吸顶刘海；吸底已取消），Dock 支持下/上/左/右四个锚位。
 
-## 模块关系
+## 模块关系  
 
 ```
 main.rs → app.rs（启动/消息循环）
@@ -42,6 +42,7 @@ main.rs → app.rs（启动/消息循环）
 ## 关键设计
 
 ### 悬浮窗口（三个窗口共同点）
+
 - 不注册 AppBar（ABM_NEW），所以不占用工作区，浏览器可全屏。
 - 置顶 + `WS_EX_NOACTIVATE`（点击不抢焦点）；圆角外区域 `WM_NCHITTEST → HTTRANSPARENT` 点击穿透。
 - 每帧用 egui 布局 → epaint 网格 → `egui_soft` 软件光栅化成预乘 RGBA → premultiplied BGRA → `UpdateLayeredWindow`，透明度烘焙进像素，改透明度只需重绘。
@@ -50,6 +51,7 @@ main.rs → app.rs（启动/消息循环）
 - **没有控制台**：`main.rs` 里 `#![windows_subsystem = "windows"]`，双击 exe 不会弹 cmd 窗口；所有诊断输出改走 `trace.rs` 写 `<exe>/orbit.log`。
 
 ### 胶囊 widget 机制
+
 胶囊内容是"时间 + 日期 + 若干 widget"（**托盘图标在底部 Dock 右侧，不在胶囊里**）。widget 采用**数据与绘制分离**的轻量设计（不是 trait 对象）：
 
 1. 各数据模块（weather / clipboard / mail）自己管数据与后台线程，暴露 `tick() -> bool`（有新数据就返回 true）。
@@ -75,11 +77,11 @@ main.rs → app.rs（启动/消息循环）
 
 当前的 widget 与交互：
 
-| widget | 内容 | 左键 | 右键 |
-|---|---|---|---|
-| 天气 | `☀ 4°`（符号 + 整数温度，晴天金色/夜间淡蓝/雨雪冷蓝） | 展开天气卡片 | — |
-| 邮箱 | 平时只有 `✉`；识别到验证码显示验证码（金色）；有未读但没验证码显示"新邮件"（强调色） | 有验证码 → 复制并收回图标；否则展开邮件面板 | — |
-| 剪贴板 | 只有 `▤`，**不显示内容** | 展开剪贴板面板 | — |
+| widget | 内容                                            | 左键                      | 右键 |
+| ------ | --------------------------------------------- | ----------------------- | -- |
+| 天气     | `☀ 4°`（符号 + 整数温度，晴天金色/夜间淡蓝/雨雪冷蓝）              | 展开天气卡片                  | —  |
+| 邮箱     | 平时只有 `✉`；识别到验证码显示验证码（金色）；有未读但没验证码显示"新邮件"（强调色） | 有验证码 → 复制并收回图标；否则展开邮件面板 | —  |
+| 剪贴板    | 只有 `▤`，**不显示内容**                              | 展开剪贴板面板                 | —  |
 
 **间距**：widget 之间的空隙只由 `WIDGET_ITEM_GAP`（4）+ 两侧 `WIDGET_PAD_X`（4）决定。布局一开始就把 `ui.spacing_mut().item_spacing.x = 0.0`——egui 默认会在每个控件后面再塞 8 点，和手写间距叠起来就是"图标之间空隙很大"，而且宽度公式算不出来：胶囊右端会短一截，最后那个图标被裁在圆角外（2026-11-20 修）。
 
@@ -108,7 +110,9 @@ main.rs → app.rs（启动/消息循环）
 - **同步**：`lyrics.line_text(pos_ms)` 取"最后一个起始时间 ≤ 当前进度"的那句；前奏、没取到词、整首没有歌词时都退回显示"歌名 · 歌手"（条本身不隐藏，因为还有控件）。
 - **缓存**：`Lyrics` 内部按曲目键缓存最近 16 首的结果，**包括"这首歌没有歌词"**，所以来回切歌不会反复打接口。
 
+
 ### 数据来源（参考 xiaotang-daozai 的实现选型）
+
 - **天气**：数据源由设置页选（`weather_source` = `amap` / `openmeteo`），高德 key 可在设置页填（`amap_key` 覆盖编译期默认）。默认源高德 Web 服务（`/v3/ip` 定位 → `/v3/weather/weatherInfo?extensions=all` 实况 + 四天预报；免费额度 5000 次/月，30 分钟刷一次约 2900 次）。`/v3/ip` 拿不到 `adcode` 时退到 `/v3/geocode/geo`（用 IP 城市名反查）；高德整体失败（或 key 为空）则回退 Open-Meteo（免 key，`current` + `daily`，`ipwho.is` 定位）。指定 Open-Meteo 时直接走高德失败回落以外的路径、不请求高德。定位缓存 3 小时、adcode 24 小时，失败 120s/240s/… 退避到 30 分钟。
 - **邮箱**：`native-tls`(schannel) 上的最小 IMAP4rev1 子集（LOGIN/SELECT/FETCH/STORE/LOGOUT），`UID FETCH n:m (UID FLAGS BODY.PEEK[HEADER.FIELDS(...)] BODY.PEEK[TEXT]<0.4096>)`；MIME 头 `=?UTF-8?B?..?=` 解码、base64 / quoted-printable / GBK 正文还原，再从"验证码/verification code"附近抓 4~8 位数字（兜底独立 6 位）。90 秒拉一次最近 6 封。**账号来源**：`data/mail.txt` 为基础，设置页写入的 `mail_host/port/user/pass` 逐字段覆盖（留空 = 回落文件值），方便不改文件换账号。
 - **邮件已读**：双向。拉取时读服务端 `FLAGS` 里的 `\Seen`（别的客户端读过也算已读）；用户点开邮件时由常驻后台线程 `UID STORE <uid> +FLAGS (\Seen)` 写回服务器，本地再留一份 UID 记录做离线兜底。STORE 失败只丢连接、下次点击重连，不重试轰炸服务器。
@@ -121,20 +125,24 @@ main.rs → app.rs（启动/消息循环）
 - **HTTP**：`net.rs` 直接用 WinHTTP（`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY` 走系统代理），不引入 reqwest/ureq；JSON 用自写的 `json.rs`，两者都为零依赖。
 
 ### 数据持久化（store.rs）
+
 **全部写在 exe 同目录的 `data/` 下**，不写注册表、不碰安装目录之外的任何位置（便携式）。
 
-| 文件 | 内容 |
-|---|---|
-| `data/mail.txt` | IMAP 账号（host/port/user/pass 授权码），首次运行由 `config.rs` 默认值生成 |
-| `data/mail_read.txt` | 已读邮件的 IMAP UID，一行一个（服务器 `\Seen` 的本地兜底） |
-| `data/clipboard.txt` | 剪贴板历史，每行 `时间 \x1f 固定标记 \x1f 文本`（换行转义 `\x1e`；老格式两字段按未固定读入） |
-| `data/settings.txt` | 可调设置，`key=value` 一行一个：`clock_format`（strftime 格式串，默认 `%Y-%m-%d %H:%M:%S`）、`module_order`（模块排序列表）、`weather_mode` / `mail_mode` / `clipboard_mode`（pill/left/right/off）、`alpha`（0.2~1.0，界面透明度：胶囊/模块条/音乐条/Dock/面板/开始菜单/横幅共用，天气卡片除外；老键 `pill_alpha`/`dock_alpha` 读取时合并迁移）、`pill_anchor`（float/island，老值 bottom 按 float 处理）、`dock_anchor`（bottom/top/left/right）、`weather_text_scale`（0.8~1.8，默认 1.25）、`lyric_position`（right/left/bottom）、`lyric_size`（10~26，默认 14）、`weather_source`（amap/openmeteo）、`amap_key`（设置页写入的高德 key 覆盖）、`mail_host` / `mail_port` / `mail_user` / `mail_pass`（设置页写入的邮箱账号覆盖，留空回落 `mail.txt`）、`show_tray` / `show_desktop_btn`（1/0）、`hide_tray`（要单独隐藏的托盘图标键，`;` 分隔）、`dock_pins`（Dock 固定图标，`;` 分隔的 exe/.lnk 全路径；键不存在 = 沿系统任务栏钉选）、`icon_over`（托盘图标指定，`;` 分隔的 `图标键|图标源路径`，源可以是 exe/dll/ico/png/jpg/bmp）、`pill_scale` / `icon_scale`（胶囊 / Dock 整体倍率，1.0 = 滑条 100%）。老键 `clock_order` / `time_format` / `date_format` / `*_pos` 在读取时自动迁移 |
+| 文件                   | 内容                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data/mail.txt`      | IMAP 账号（host/port/user/pass 授权码），首次运行由 `config.rs` 默认值生成                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |                                                                                                                                                              |
+| `data/mail_read.txt` | 已读邮件的 IMAP UID，一行一个（服务器 `\Seen` 的本地兜底）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |                                                                                                                                                              |
+| `data/clipboard.txt` | 剪贴板历史，每行 `时间 \x1f 固定标记 \x1f 文本`（换行转义 `\x1e`；老格式两字段按未固定读入）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                                                                                                                                                              |
+| `data/settings.txt`  | 可调设置，`key=value` 一行一个：`clock_format`（strftime 格式串，默认 `%Y-%m-%d %H:%M:%S`）、`module_order`（模块排序列表）、`weather_mode` / `mail_mode` / `clipboard_mode`（pill/left/right/off）、`alpha`（0.2~~1.0，界面透明度：胶囊/模块条/音乐条/Dock/面板/开始菜单/横幅共用，天气卡片除外；老键 `pill_alpha`/`dock_alpha` 读取时合并迁移）、`pill_anchor`（float/island，老值 bottom 按 float 处理）、`dock_anchor`（bottom/top/left/right）、`weather_text_scale`（0.8~~1.8，默认 1.25）、`lyric_position`（right/left/bottom）、`lyric_size`（10~26，默认 14）、`weather_source`（amap/openmeteo）、`amap_key`（设置页写入的高德 key 覆盖）、`mail_host` / `mail_port` / `mail_user` / `mail_pass`（设置页写入的邮箱账号覆盖，留空回落 `mail.txt`）、`show_tray` / `show_desktop_btn`（1/0）、`hide_tray`（要单独隐藏的托盘图标键，`;` 分隔）、`dock_pins`（Dock 固定图标，`;` 分隔的 exe/.lnk 全路径；键不存在 = 沿系统任务栏钉选）、`icon_over`（托盘图标指定，`;` 分隔的 \`图标键 | 图标源路径`，源可以是 exe/dll/ico/png/jpg/bmp）、`pill_scale`/`icon_scale`（胶囊 / Dock 整体倍率，1.0 = 滑条 100%）。老键 `clock_order`/`time_format`/`date_format`/`*\_pos\` 在读取时自动迁移 |
 
 ### 可调设置（settings.rs）
+
 - 文件不存在时写入带注释的默认值；老版本文件缺新键会自动补到末尾（`append_missing`），方便直接编辑。
 - 启动时读一次，之后每 500ms 比一次 mtime，改了就热更新并重绘（胶囊、展开中的面板、音乐条、左右模块条都会跟着变）。
 - 天气卡片的字号、行距、卡片宽高都乘 `weather_text_scale`，所以调大字号不会把文字挤出卡片；卡片高度还会按左栏实际行数撑高。
-- 音乐条按 `lyric_position` 决定贴哪一侧、按 `lyric_size` 决定歌词字号（宽度随文本自适应，超出按侧边可用空间截断）。
+- 音乐条按 `lyric_position` 决定贴哪一侧、按 `lyric_size` 决定歌词字号（宽度随文本自适应，超出按侧边可用空间截断）。  
+  |  |  |  |  
+  | --- | --- | --- |
 - 模块位置按 `weather_pos` / `mail_pos` / `clipboard_pos`：`pill` 留在胶囊里，`left[2|3]` / `right[2|3]` 分离成胶囊旁的模块条并按编号分组（同侧同编号合并成一条）。**默认全部分离且一个模块一条**（天气左1、邮件右1、剪贴板右2），胶囊里只剩时间和日期。
 - `show_tray` 控制 Dock 是否显示托盘图标，`show_desktop_btn` 控制 Dock 右端那条"返回桌面"细长条（平时不画形状，只留命中区，鼠标停上去才亮起来）。
 - `hide_tray` 是"在 Dock 上单独隐藏某个托盘图标"的名单（`;` 分隔）。键由 `tray::TrayItem::key` 生成，**跨会话稳定**：GUID 注册的图标用 GUID，否则用 `exe 全路径#uID`（hWnd 每次启动都变、tooltip 会随状态变，都不能当键）。`Dock::refresh_tray_shown` 在"与 Dock 图标去重"之后再过一遍这份名单，所以被隐藏的图标既不占槽位也不参与悬停/点击；它仍然注册在托盘托管表里，设置页随时能恢复。
@@ -142,20 +150,22 @@ main.rs → app.rs（启动/消息循环）
 - `save()` 只替换**它管的键**的值，注释、空行、用户自己加的其它键原样保留。
 
 ### 胶囊形状与透明度
+
 - **`alpha`（0.2~1.0）**：界面透明度，一个值管除天气卡片外的所有自绘界面（胶囊 / 分离模块条 / 音乐条 / Dock / 展开面板 / 开始菜单 / 横幅 / Dock 提示条）。**只调板面底色的 alpha，文字与图标一律不参与**（拉低滑条只让背景透出桌面，字始终清晰可读）。实现：所有板面底色经 `config::bg_alpha`（100% 强制实底，低于 100% 时 alpha 字节 = 滑条 × 255；胶囊/音乐条/模块条/Dock/开始菜单/横幅走 `ui_bg_effective`，面板与 Dock 窗口列表走 `panel_bg`、Dock 提示条走 `tip_bg`，都过同一个函数）；`render::premultiplied_rgba_to_bgra` 只换字节序不做透明度。改透明度只是重绘，不另走系统接口。
 - **`pill_anchor`（float / island）**：胶囊的形状与吸附位置。`float` = 悬浮（四角全圆角，距屏顶 `TOP_MARGIN`）；`island` = 吸顶刘海（**顶部两角直角**贴住屏幕上沿，下面圆角）。`bottom`（吸底）已取消：读到老值按 `float` 处理。渲染端 `PillShape` 决定板面圆角，命中测试 `inside_pill` 按同款形状判断（刘海的直角区域也算命中）。
 - **面板的纵向预算**：展开面板弹在胶囊下方；屏幕剩余高度不够时 `panel_top_y` 改为弹到胶囊**上方**（按 `panel::content_size` 预算高度），保证面板不出屏（老的「吸底时面板朝上」分支随吸底形状一并取消）。
 
 ### Dock 锚位
-**底部 Dock 的命名**：窗口类名 `ORBIT_DOCK`（`src/dock.rs`，结构体 `Dock`），中文叫"底部 Dock"。`dock_anchor` 支持 `bottom`（默认，贴工作区下沿居中）/ `top`（贴主屏上沿）/ `left` / `right`（左右两侧竖排居中）：竖排模式 `dockview::dock_size` 返回 (宽, 高) 互换、`dockview::paint` 用主轴抽象（`cross`/`long`）复用同一套布局，分隔线、悬停底、返回桌面细长条都跟着转向；Dock 在顶部时悬停卡片守位到 Dock 下方（`below`），提示条 `ORBIT_TIP` 也按锚位改到不遮挡的一侧。
 
-**尺寸基准（2026-11-20 起）**：两个滑条上的"100%"都不再等于理论基准值 ——
-`settings::pill_scale()` = 滑条值 × `PILL_SCALE_BASE (0.85)`，
-`settings::icon_scale()` = 滑条值 × `ICON_SCALE_BASE (0.95)`。
-即默认胶囊是旧基准的 85%、Dock 是 95%（用户要求"默认百分百 = 现在 85%/95% 的大小"）；
-滑条本身仍显示 1.0~100%，落盘的也是滑条原值，界面读数不变。
-胶囊内模块间距同步收紧（`GAP` 10→7、`WIDGET_PAD_X` 5→4、`WIDGET_ICON_GAP` 4→3），
-展开面板也压了一档（`PANEL_PAD` 16→12、`PANEL_HEAD_H` 58→48、`PANEL_ROW_H` 46→40、
+**底部 Dock 的命名**：窗口类名 `ORBIT_DOCK`（`src/widgets/dock.rs`，结构体 `Dock`），中文叫"底部 Dock"。`dock_anchor` 支持 `bottom`（默认，贴工作区下沿居中）/ `top`（贴主屏上沿）/ `left` / `right`（左右两侧竖排居中）：竖排模式 `dockview::dock_size` 返回 (宽, 高) 互换、`dockview::paint` 用主轴抽象（`cross`/`long`）复用同一套布局，分隔线、悬停底、返回桌面细长条都跟着转向；Dock 在顶部时悬停卡片守位到 Dock 下方（`below`），提示条 `ORBIT_TIP` 也按锚位改到不遮挡的一侧。
+
+**尺寸基准（2026-11-20 起）**：两个滑条上的"100%"都不再等于理论基准值 ——  
+`settings::pill_scale()` = 滑条值 × `PILL_SCALE_BASE (0.85)`，  
+`settings::icon_scale()` = 滑条值 × `ICON_SCALE_BASE (0.95)`。  
+即默认胶囊是旧基准的 85%、Dock 是 95%（用户要求"默认百分百 = 现在 85%/95% 的大小"）；  
+滑条本身仍显示 1.0~100%，落盘的也是滑条原值，界面读数不变。  
+胶囊内模块间距同步收紧（`GAP` 10→7、`WIDGET_PAD_X` 5→4、`WIDGET_ICON_GAP` 4→3），  
+展开面板也压了一档（`PANEL_PAD` 16→12、`PANEL_HEAD_H` 58→48、`PANEL_ROW_H` 46→40、  
 `WEATHER_PANEL_W` 560→520、`WEATHER_PANEL_H` 190→172）。
 
 ### 设置页面（settingsui.rs）
@@ -167,7 +177,6 @@ main.rs → app.rs（启动/消息循环）
 - 出现在 **Alt+Tab** 和 Dock 的「运行中应用」里（不占任务栏 = `WS_EX_TOOLWINDOW`，系统与 Dock 的 `enum_proc` 都会把它过滤掉）；
 - 点任务栏 / Dock 上的图标即可把设置页拉回前台（Dock 走 `window::activate_window`；若是原生任务栏则系统自己激活）；
 - 没有系统边框，所以**拖动窗口由自绘标题栏承担**：`header()` 先在整条标题栏矩形上 `ui.interact(..., Sense::drag())`，`drag_started()` 时发 `ViewportCommand::StartDrag` 让系统进入移动循环（含贴边吸附）；按钮在其后加入，egui 命中测试取最上层控件，点「应用/还原/✕」不会被拖动抢走。中文字体从系统加载（微软雅黑 → 黑体兜底）追加进 egui 字体族；配色对齐胶囊/面板（`PANEL_BG_ARGB` / `ACCENT_ARGB`）。
-
 - **线程模型**：eframe 线程**懒启动**（首次 `show()` 才起，避免 eframe 第一帧后强制 `set_visible(true)` 导致设置页开机弹出）；主线程经 `QUEUE`（Mutex 队列）+ `egui::Context::request_repaint` 收发 显示/隐藏 命令，eframe 的 `App::logic`（窗口隐藏时也会被调用）负责消费命令、拦截 Alt+F4（当作收起，`CancelClose`，eframe 常驻不退出）。`is_open` 用 AtomicBool 同步回主线程。winit 事件循环经 `event_loop_builder` 钩子开了 `with_any_thread(true)`（非主线程建 EventLoop 必需）。
 - **打开**：右键 Dock 空白处、右键胶囊、或 `Ctrl+Alt+,`（再按一次 / 点右上 ✕ / 点胶囊 widget 收起）。
 - **布局（分组导航式）**：左栏 9 个分组按钮（常规 / 顶部胶囊 / 通知 / 天气 / 邮箱 / 剪贴板 / Dock / 开始菜单 / 微信），右栏只画选中分组的详细设置，内容超出窗口就组内滚动。
@@ -185,6 +194,7 @@ main.rs → app.rs（启动/消息循环）
 - **托盘列表**：数据来自 `trayhost::table()` 的图标表（顺序与 Dock 一致），格子标签取 tooltip 首行（空则 exe 文件名，超 10 字截断加省略号）。
 - **改值**：一律走 `settings::set_*`（更新原子量 + 就地改文件 + 版本号 +1），没有 IPC、没有中间状态；胶囊/Dock 在自己的定时器里比 `settings::version()` 重绘。芯片拖动即写 `module_order`；邮箱四字段聚合成一次 `set_mail_account`（点预设 = 写 host+port，账号授权码失焦时提交）。
 - 编辑过的 `settings.txt` 只被替换受管键的值，注释和用户自己加的键都留着；写完同步 mtime，避免触发一次多余的重载。
+
 
 ### 底部 Dock
 1. **内容** = 钉选应用（`%APPDATA%\...\User Pinned\TaskBar\*.lnk`）+ 运行中应用（`EnumWindows` 过滤），按 exe 去重。
@@ -210,10 +220,12 @@ main.rs → app.rs（启动/消息循环）
    `scan()` 末尾会同步重算一次 `active`，列表重排后不会短暂指错图标。
    `dockview` 在这个图标下方画一条 `DOCK_ACTIVE_H = 3` 点厚、槽位 34% 长的强调色短条
    （竖排 dock 转 90°，贴在外侧边上）。
+|  |  |
+| --- | --- |
 10. **托盘轮询**：托盘镜像由 Dock 持有，跟应用重扫共用 2s 定时器（`T_RESCAN`）：`scan() | poll_tray()` 任一有变化就重绘。收到 `TaskbarCreated`（explorer 重启）时把镜像整个丢掉重建。
 11. **鼠标转发**：左键直接调 `TrayMirror::click(idx, false)`（内部走 `DoDefaultAction`，之前先 `AllowSetForegroundWindow(ASFW_ANY)`——托盘动作常要弹窗口/菜单，没有前台权限会被焦点锁挡住，表现为"点了没反应"）；右键**必须等 `WM_RBUTTONUP` 再注入**——在 `WM_RBUTTONDOWN` 里注入的右键会和用户正按着的那次物理按键合成一次"按下-抬起"，真实托盘图标收不到点击（实测 traytest 无任何回调）。
 12. **闪烁跟随**（`T_FLASH`，70ms）：应用用"托盘图标一闪一闪"提示新消息（微信就是这样，实测两个双开实例都在闪：约 250ms 亮 / 250ms 灭，灭帧是 `NIM_MODIFY(NIF_ICON)` 带 `hIcon=0`，亮帧是真实 `hIcon`）。托管模式下 `trayhost::apply()` 把 `hIcon=0` 标到 `Icon.dim`；渲染时**灭帧画全透明像素**（`blank = vec![0; px·px·4]`），亮帧画真实图标，即用户要的"图标-消失-图标-消失"真交替，与真托盘同频。关键：`poll_flash()` 在托管模式下**也调 `tray.poll()`**（早期版本直接 return false，导致 dim 只由 2s 重扫驱动而严重漏帧、卡在灭帧不恢复）；70ms 定时器足以跟上微信 200~300ms 一跳的帧。`poll_hosted()` 用 `host_rgba` 缓存按 (hwnd,uid,guid) 存最近一次抓到的像素，灭帧 hicon=0 或抓图偶发失败时沿用，保证亮帧一定能恢复出图标、不掉到 placeholder 暗点。兜底的 UIA 路径才用 `PrintWindow` 采样墨量判灭。
-    **微信提示音**（`src/notify.rs`，设置键 `wechat_sound`，默认开）：微信系的托盘图标**从"没在闪"变成"在闪"**的那一下（`publish_flash` 里对比上一轮快照），Orbit 播一声嵌进二进制的提示音（`include_bytes!`，约 36 KB）——不改微信本体，微信自己的声音照旧。mp3 首播时释放到 `data/wechat_notify.mp3` 再走 MCI（`mciSendStringW`，DirectShow 后端免解码依赖），alias 打开一次复用、每次 seek 回头重播；想换音效用同名文件覆盖它即可。同一轮提醒只响一声：调用侧靠"新出现在闪烁集合"判定 + 3 秒最小间隔双保险，亮/灭交替帧不会连环轰炸。
+    **微信提示音**（`src/utils/notify.rs`，设置键 `wechat_sound`，默认开）：微信系的托盘图标**从"没在闪"变成"在闪"**的那一下（`publish_flash` 里对比上一轮快照），Orbit 播一声嵌进二进制的提示音（`include_bytes!`，约 36 KB）——不改微信本体，微信自己的声音照旧。mp3 首播时释放到 `data/wechat_notify.mp3` 再走 MCI（`mciSendStringW`，DirectShow 后端免解码依赖），alias 打开一次复用、每次 seek 回头重播；想换音效用同名文件覆盖它即可。同一轮提醒只响一声：调用侧靠"新出现在闪烁集合"判定 + 3 秒最小间隔双保险，亮/灭交替帧不会连环轰炸。
 13. **图标来源**：优先用程序 exe 的 256px 图标（`appicon`：注册表 `NotifyIconSettings` 的 `InitialTooltip` → `ExecutablePath`，进程名兜底），比从任务栏抠 16px 再放大清晰得多；但**必须先验相似度**——输入法这类"中/英状态"图标的 exe 图标完全不是一回事，`icon_diff()`（只比两边都不透明的像素）超过 `TRAY_ICON_MAX_DIFF` 就保留抓图。反过来，抓到的若是"闪烁熄灭"那一帧（整块空白，`coverage` ≈ 0），直接丢掉换 exe 图标，否则会把空白当图标存下来。
 14. **托盘悬停/点击转发（走图标自己的回调消息，不动光标）**：实现对齐 C# 版 Orbit 的 `TrayClickForwarder`（`Interop/TrayClickForwarder.cs`）。托盘图标注册时会带来 `hWnd` / `uID` / `uCallbackMessage` / `uVersion`，向宿主窗口投这个**回调消息号**并按协议版本编码，就等于"用户把指针放上去/点了键"，完全不用移动系统光标：
 
@@ -231,18 +243,24 @@ main.rs → app.rs（启动/消息循环）
     - 右键：`RBUTTONDOWN` → `RBUTTONUP` → `WM_CONTEXTMENU`（v3+，同样走回调消息，不是发给窗口过程的真 `WM_CONTEXTMENU`）。
     - **悬停坐标必须用图标自己注册的 Placement 矩形中心**（托管模式下由 `trayhost::answer_icon_rect` 回答，指向 Dock 槽位），不能用真实光标：微信会校验指针是否落在自己图标附近，不满足就静默。
 
-    实现见 `src/traymsg.rs`。**参数从哪来**：托管模式下 `hWnd/uID/uCallbackMessage/uVersion/GUID` 全部直接来自 `trayhost::Icon`（从 `WM_COPYDATA` 的 `NOTIFYICONDATA` 解析，见"托盘完整托管"一节），零扫描、零延迟；兜底路径才读 explorer 的 `TRAYDATA` 或扫进程内存找 `NOTIFYICONDATAW`，结果缓存进 `orbit.traycache`。点击链路已验证能让微信从前台切出/切回；悬停弹卡片已实测能被搬到 Dock 上方（微信有未读消息时）。
+    实现见 `src/platform/traymsg.rs`。**参数从哪来**：托管模式下 `hWnd/uID/uCallbackMessage/uVersion/GUID` 全部直接来自 `trayhost::Icon`（从 `WM_COPYDATA` 的 `NOTIFYICONDATA` 解析，见"托盘完整托管"一节），零扫描、零延迟；兜底路径才读 explorer 的 `TRAYDATA` 或扫进程内存找 `NOTIFYICONDATAW`，结果缓存进 `orbit.traycache`。点击链路已验证能让微信从前台切出/切回；悬停弹卡片已实测能被搬到 Dock 上方（微信有未读消息时）。
 
-15. **悬停弹窗重定位**（`src/flyout.rs`，`TRAY_RELOCATE_FLYOUT`）：悬停转发让应用自己弹预览小窗（微信 `Qt51514QWindowToolSaveBits`），但这个窗定位在**旧托盘角**（实测负坐标 (-24,-24)，屏幕左上角外）。所以悬停一开始就起一个后台线程找它可见的 tool window（`WS_EX_TOOLWINDOW` 或类名带 `tool`、尺寸 60×40 ~ 800×900、非最大化、无 `WS_EX_APPWINDOW`；多个候选取面积最小的），找到后用 `SetWindowPos(SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSENDCHANGING)` 摆到 Dock 上方：**水平居中于悬停的托盘图标中心**（`watch()` 传入的 `anchor_x`，先在 Dock 区间内夹取；原来锚 Dock 中心 = 屏幕正中，跟鼠标没关系）、下沿距 Dock 上沿 1px（贴胶囊行上沿），再夹在显示器工作区内。锚点用图标中心而不是实时光标：悬停在 Dock 上会被反复重发，用光标的话鼠标在图标里微动一下卡片就左右跟着滑。**全局 `LATEST` 约束**：多线程可能同时找到同一个卡片 hwnd（微信双开的两个图标按 exe 名互相匹配到对方的卡片），只有最新一次悬停的线程允许 `SetWindowPos`，否则两条线程各按自己的锚点摆，卡片左右乱跳。三个针对微信双开的**关键修正**（实测踩坑）：
+|  |  |  |  |
+| --- | --- | --- | --- |
+15. **悬停弹窗重定位**（`src/platform/flyout.rs`，`TRAY_RELOCATE_FLYOUT`）：悬停转发让应用自己弹预览小窗（微信 `Qt51514QWindowToolSaveBits`），但这个窗定位在**旧托盘角**（实测负坐标 (-24,-24)，屏幕左上角外）。所以悬停一开始就起一个后台线程找它可见的 tool window（`WS_EX_TOOLWINDOW` 或类名带 `tool`、尺寸 60×40 ~ 800×900、非最大化、无 `WS_EX_APPWINDOW`；多个候选取面积最小的），找到后用 `SetWindowPos(SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOSENDCHANGING)` 摆到 Dock 上方：**水平居中于悬停的托盘图标中心**（`watch()` 传入的 `anchor_x`，先在 Dock 区间内夹取；原来锚 Dock 中心 = 屏幕正中，跟鼠标没关系）、下沿距 Dock 上沿 1px（贴胶囊行上沿），再夹在显示器工作区内。锚点用图标中心而不是实时光标：悬停在 Dock 上会被反复重发，用光标的话鼠标在图标里微动一下卡片就左右跟着滑。**全局 `LATEST` 约束**：多线程可能同时找到同一个卡片 hwnd（微信双开的两个图标按 exe 名互相匹配到对方的卡片），只有最新一次悬停的线程允许 `SetWindowPos`，否则两条线程各按自己的锚点摆，卡片左右乱跳。三个针对微信双开的**关键修正**（实测踩坑）：
     - **归属匹配**：双开时图标宿主 pid 与真正建卡片的进程不同（图标 A 宿主 8504、图标 B 宿主 3608，但两张卡片都由 8504 创建），所以不能只按 pid，要按 exe 名前缀（`weixin`）匹配兄弟进程，否则第二个实例的卡片永远找不到。
     - **不要按"抢前台"排除**：微信的悬停预览卡片自身会抢前台（`GetForegroundWindow()==卡片`），C# 原版那条"抢前台就是真实 UI、撒手"的过滤在实测里恰好把第二个实例的卡片漏掉（用户看到"一个正常、一个弹到左上角"）。改为不因抢前台排除——真正用户点开的是微信主窗口（带 `WS_EX_APPWINDOW` 已排除），卡片被点后会销毁，守位线程自然退出。
     - **generation 按图标 hwnd 分组**（不再全局单值）：两个微信图标各有一条线程，互不取消；同一图标的新悬停才取消它自己的旧线程。弹窗有 2~3s 延迟且闪烁时反复销毁重建，所以搜索窗口 4s、守位期窗口消失后 3.5s 宽限内重新找新 hwnd 接着守。
     摆好后每 140ms 复查、漂移 >2px 就再摆（上限 100 次），最多守 20 秒。系统外壳图标（explorer / ShellExperienceHost）不处理。实测：双开两个微信悬停都把卡片搬到 Dock 上方（(814,751) / (814,695)），全程不动光标。
 
+|  |  |
+| --- | --- |
 16. **悬停提示条**：`ORBIT_TIP` 是第四个窗口（分层 + 置顶 + `WS_EX_NOACTIVATE | WS_EX_TRANSPARENT`，点击穿透、不抢焦点），贴在 Dock 上方。托盘图标显示 UIA 的 tooltip 首行（"微信"），任务图标显示窗口标题（拿不到就用程序名）。悬停变化时先重绘 Dock（画出悬停底/椭圆）再定位提示条。
 18. **图标指定（只作用于托盘图标）**：托盘图标常只有 16px 的 `hIcon`，放大到 Dock 尺寸必然糊。
     设置页「Dock → 图标指定」可以给某个托盘图标单独换一张：图标源既可以是程序的 `exe` / `dll`，
     也可以是 `.ico` 图标文件或 `png` / `jpg` / `bmp` 这类图片。选完写进 `settings.txt` 的
+|  |  |
+| --- | --- |
     `icon_over=`（`;` 分隔的多组 `图标键|路径`），键就是 `TrayItem::key()` 那套稳定键
     （`g:<GUID>` / `e:<exe>#<uid>` / `t:<名字>`）。
     **任务栏的钉选项和运行项不参与**——它们读的是 exe 自带的大图标，本来就不糊，多一层覆盖只会让人困惑。
@@ -330,9 +348,13 @@ main.rs → app.rs（启动/消息循环）
 参照 Atrium `wechat_source.cpp` 的只读 UIA 方案，补上托盘托管拿不到的"谁发的、说了什么"：
 - **通用横幅**（`banner.rs`）：右下角 Dock 上方的分层置顶不抢焦点小窗。**任何模块**调 `banner::show(BannerNotice::info(tag, main, sub))` 就能弹一条，`PostMessageW(WM_BANNER, lParam=Box<BannerNotice>)` 跨线程投递；`BannerNotice::wechat(...)` 是微信消息卡片这一种特化。多条**堆叠**展示——新条在下方、旧的往上递增，各自独立 6 秒到期，不替换旧内容；悬停整叠暂停，点哪张收哪张，最多同时 5 张。**每次弹出都播提示音**（`notify::play_banner()`，250ms 重入兜底；微信卡片按 `wechat_sound` 设置可静音）。微信卡片携带来源 PID，点一下收起该条并 `wechatmsg::focus(pid)` 把对应微信窗口恢复置前（多开按 PID 区分；`SetForegroundWindow` 配 `AttachThreadInput` 绕过前台锁）。
 - **读取**（`wechatmsg.rs`）：一条 MTA 线程 `CoCreateInstance(CUIAutomation)`，`CreatePropertyCondition(ClassName, "mmui::ChatSessionCell")` + `FindAllBuildCache` 拿会话行，解析 UIA Name 里的会话名 / `[N条]` / 摘要 / `消息免打扰`。未读数相对基线上升才发卡片（首次读建基线，新会话只在列表前三行才算新消息，避免滚动带入旧会话）。微信在前台时完全不读（#79：按键会触发 UIA 读取导致卡）。
+|  |  |
+| --- | --- |
 - **多开**：遍历所有 `Weixin.exe`/`WeChat.exe` 进程、每个进程的所有 `QWindowIcon` 窗口（不再找到第一个就停）；baseline 键用 `pid|AutomationId` 前缀隔开，同名会话不会互相污染。
 - **关到托盘**：Qt 隐藏窗口后把行从 UIA 树摘掉，但窗口显示时抓到的 `IUIAutomationElement` 引用仍可 `BuildUpdatedCache` 刷新——存一份带 pid 的 `held`，树里读不到时从 held 读，所以图标缩到托盘后照样出卡片。
 - **手动拿 UIA**：设置页「模块与托盘 → 手动拿 UIA」按钮 → `banner::request_grab()` → `wechatmsg` 的 `GRAB_REQ` 标志 + 唤醒读取线程，立即**全量抓一次**（这次不受前台限制）。成功/失败都只弹一条右下角横幅提示（`GRAB_NOTIFIED` 保证后台首次成功只提示一次）。推荐用法：先唤出微信窗口（可多开）→ 点按钮抓取 → 之后关到托盘也能出卡片。
+|  |  |  |
+| --- | --- | --- |
 - **白名单**：`settings::wechat_ignore`（分号分隔，可添加多个；默认「折叠的聊天」）按会话标题**精确匹配**，命中就不建基线、不弹卡片；设置页输入框失焦保存。每次新消息把「标题 + 内容 + 未读 + pid键」用 `tlog!` 写进 `orbit.log`（`[wechatmsg] 新消息 | 标题=... | 内容=...`），白名单命中的标题也按 30 秒去重记一条，方便从日志里挑标题加白名单。
 - **联动**：Dock 每次识别到微信托盘"灭帧"就调 `banner::on_flash`（按 key + 闪烁时刻去重），唤醒读取线程立刻重读。卡片开启时提示音交给卡片横幅（避免一条消息响两遍），卡片关闭时维持托盘闪烁音兜底。设置页「微信消息卡片」开关经 `settings::wechat_cards()` 控制线程启停（500ms 定时器跟随，关掉时清空状态并收起横幅）。
 

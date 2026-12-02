@@ -636,22 +636,108 @@ pub fn widget_icon(p: &egui::Painter, center: egui::Pos2, cell: f32, kind: u8, c
     }
 }
 
-/// 玻璃底板：只铺底色 +（霓虹主题）内发光，与顶部胶囊同一画法。
+/// 圆角矩形内一条渐变带的横向内缩量（用来把亮带裁进圆角，不探出窗口）
+fn corner_inset(d: f32, r: f32) -> f32 {
+    if d >= r || r <= 0.0 {
+        return 0.0;
+    }
+    r - (r * r - (r - d) * (r - d)).max(0.0).sqrt()
+}
+
+/// 在 `board` 内画一条沿主轴的线性渐变带（Sheen / Shadow）。
+/// `along_x` = true 表示沿 x 轴渐变（竖 Dock），false 表示沿 y 轴（横 Dock / 胶囊）。
+/// `reverse` = true 时渐变方向翻转（贴屏幕上/右边的 Dock）。
+fn gradient_band(
+    p: &egui::Painter,
+    board: egui::Rect,
+    cr: egui::CornerRadius,
+    along_x: bool,
+    reverse: bool,
+    stops: &crate::theme::Sheen,
+    alpha_scale: f32,
+) {
+    let r = cr.nw.max(cr.ne).max(cr.sw).max(cr.se) as f32;
+    let n = 24usize;
+    for i in 0..n {
+        let t0 = i as f32 / n as f32;
+        let t1 = (i + 1) as f32 / n as f32;
+        let tm = (t0 + t1) * 0.5;
+        let t = if reverse { 1.0 - tm } else { tm };
+        let c = crate::theme::sample_sheen(stops, t);
+        let c = with_alpha(c, (((c >> 24) & 0xFF) as f32 / 255.0) * alpha_scale);
+        if (c >> 24) == 0 {
+            continue;
+        }
+        let rect = if along_x {
+            let x0 = board.left() + board.width() * t0;
+            let x1 = board.left() + board.width() * t1;
+            let d0 = x0 - board.left();
+            let d1 = board.right() - x1;
+            let iy = corner_inset(d0.min(d1), r);
+            egui::Rect::from_min_max(egui::pos2(x0, board.top() + iy), egui::pos2(x1, board.bottom() - iy))
+        } else {
+            let y0 = board.top() + board.height() * t0;
+            let y1 = board.top() + board.height() * t1;
+            let d0 = y0 - board.top();
+            let d1 = board.bottom() - y1;
+            let ix = corner_inset(d0.min(d1), r);
+            egui::Rect::from_min_max(egui::pos2(board.left() + ix, y0), egui::pos2(board.right() - ix, y1))
+        };
+        p.rect_filled(rect, egui::CornerRadius::ZERO, argb(c));
+    }
+}
+
+/// 玻璃底板：底色 + Sheen 高光 + Shadow 内投影（规格 §2 / §4），霓虹皮肤再补内发光。
 /// 胶囊 / Dock / 模块条 / 音乐条共用，保证"玻璃面"视觉一致。
 ///
-/// 注意：**不画描边**。1px 贴边描边的抗锯齿羽化会溢出窗口边界，
+/// 注意：**不贴边画描边**。1px 贴边描边的抗锯齿羽化会溢出窗口边界，
 /// 叠到壁纸上就是"Dock 外圈一圈没裁干净的白边"（用户实测）。
-/// 玻璃面的立体感靠底色本身的透明度和霓虹内发光，不再靠亮边。
+/// 亮边由 Sheen 的 stop0 在内侧实现；霓虹皮肤才额外走 `glow_edges`。
 pub fn glass_board(p: &egui::Painter, board: egui::Rect, cr: egui::CornerRadius) {
     glass_board_with(p, board, cr, cfg::ui_bg_effective());
 }
 
-/// 与 glass_board 相同，但底色由调用方指定（Dock 用独立的透明度滑条）
+/// 与 glass_board 相同，但底色由调用方指定
 pub fn glass_board_with(p: &egui::Painter, board: egui::Rect, cr: egui::CornerRadius, bg: u32) {
+    glass_board_directional(p, board, cr, bg, false, false);
+}
+
+/// Dock 专用：Sheen/Shadow 按锚位转向。
+/// `along_x` = 竖排 Dock（渐变自左而右）；`reverse` = 贴屏幕右/上边时翻转。
+pub fn glass_board_directional(
+    p: &egui::Painter,
+    board: egui::Rect,
+    cr: egui::CornerRadius,
+    bg: u32,
+    along_x: bool,
+    reverse: bool,
+) {
     p.rect_filled(board, cr, argb(bg));
-    if cfg::cur().glow {
-        glow_edges(p, board, cr, cfg::cur().dock_edge);
+    let t = cfg::cur();
+    // 高光：基础主题 3 stop / 皮肤 2 stop，沿迎光面铺满
+    gradient_band(p, board, cr, along_x, reverse, &t.sheen, 1.0);
+    // 投影：只在背光侧边缘 ~8% 区域画一圈递增暗带，模拟 Dock 的 DropShadow
+    let shadow = crate::theme::Sheen {
+        stops: [
+            (0x00_00_00_00, 0.0),
+            (0x00_00_00_00, 0.92),
+            (with_alpha(t.shadow_dock, 0.35), 1.0),
+        ],
+        len: 3,
+    };
+    gradient_band(p, board, cr, along_x, !reverse, &shadow, 1.0);
+    if t.skin == crate::theme::Skin::Neon {
+        glow_edges(p, board, cr, t.border_dock);
     }
+}
+
+/// 与 glass_board 相同但随 Dock 锚位转向（Dock 绘制专用）
+pub fn glass_board_dock(p: &egui::Painter, board: egui::Rect, cr: egui::CornerRadius) {
+    use crate::settings::DockAnchor;
+    let anchor = settings::dock_anchor();
+    let along_x = anchor.is_vertical();
+    let reverse = matches!(anchor, DockAnchor::Top | DockAnchor::Right);
+    glass_board_directional(p, board, cr, cfg::dock_alpha(), along_x, reverse);
 }
 
 // ---------- 刘海剪影（吸顶 / 吸底共用） ----------
@@ -721,9 +807,9 @@ pub fn island_board(
         })
     };
     p.add(path(argb(cfg::ui_bg_effective()), egui::Stroke::NONE.into()));
-    if cfg::cur().glow {
+    if cfg::cur().skin == crate::theme::Skin::Neon {
         // 内发光：外缘贴剪影、内缘逐圈收进，等价 glass_board 的 glow_edges
-        let color = cfg::cur().dock_edge;
+        let color = cfg::cur().border_dock;
         for k in 0..3 {
             let kf = k as f32;
             let w = 2.8 + kf * 1.7;
@@ -935,7 +1021,7 @@ mod tests {
                 &p,
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w as f32, h as f32)),
                 egui::CornerRadius::ZERO,
-                cfg::bg_alpha(0xFF_40_80_C0),
+                cfg::dock_alpha(),
             );
             p.text(
                 egui::pos2(6.0, 6.0),

@@ -20,7 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use crate::store;
 
 /// 编译进 exe 的面板脚本（WPF 自绘：音量 / 亮度 / WiFi 扫描连接 / 蓝牙跳设置）
-const SCRIPT: &str = include_str!("../tools/system-control/SystemControl.ps1");
+const SCRIPT: &str = include_str!("../../tools/system-control/SystemControl.ps1");
 
 /// 面板进程：Dock 运行项去重 / 前台指示条都要按它对齐
 static PS_KEY: LazyLock<String> = LazyLock::new(|| {

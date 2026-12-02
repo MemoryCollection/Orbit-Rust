@@ -19,7 +19,7 @@ macro_rules! vlog {
     ($($t:tt)*) => { println!("[vlog] {}", format_args!($($t)*)) };
 }
 
-#[path = "../../../src/flyout.rs"]
+#[path = "../../../src/platform/flyout.rs"]
 mod flyout;
 
 use std::time::{Duration, Instant};
@@ -123,7 +123,8 @@ fn main() {
     let (x0, y0, w, h) = rect_of(hwnd);
     println!("初始位置 ({x0},{y0}) {w}x{h}");
 
-    flyout::watch(child.id(), HWND::default(), capsule, anchor_x, "测试弹窗", false);
+    let anchor_y = (capsule.top + capsule.bottom) / 2;
+    flyout::watch(child.id(), HWND::default(), capsule, (anchor_x, anchor_y), "测试弹窗", false);
     std::thread::sleep(Duration::from_millis(1200));
 
     let (x1, y1, w1, h1) = rect_of(hwnd);

@@ -460,12 +460,12 @@ fn on_text() -> egui::Color32 {
 
 /// 「关」态底色：正文色做 12% 中性底（深色主题=淡白，浅色主题=淡黑，两边都看得出边界）
 fn off_fill() -> egui::Color32 {
-    argb((0x1F << 24) | (cfg::cur().text & 0x00FF_FFFF))
+    argb((0x1F << 24) | (cfg::cur().text_primary & 0x00FF_FFFF))
 }
 
 /// 「关」态文字：正文色压到 55%
 fn off_text() -> egui::Color32 {
-    argb(cfg::cur().text).gamma_multiply(0.62)
+    argb(cfg::cur().text_primary).gamma_multiply(0.62)
 }
 
 /// 成功/已连通这类语义绿：深色主题用亮绿，浅色主题换深绿才够对比
@@ -495,16 +495,16 @@ fn install_fonts(ctx: &egui::Context) {
 fn apply_style(ctx: &egui::Context) {
     let t = cfg::cur();
     let th = if t.dark { egui::Theme::Dark } else { egui::Theme::Light };
-    let panel = argb(t.panel_bg);
-    let text_body = argb(t.text_body);
+    let panel = argb(t.surface_raised);
+    let text_body = argb(t.text_secondary);
     let accent = argb(t.accent);
-    let border = argb(t.panel_border);
+    let border = argb(t.border_strong);
     // 控件底：从面板底色派生一档"抬起"色。深色主题要更亮、浅色主题要更暗，
     // 都用同一个 k→色 的映射容易在浅色主题上糊成一片，所以两边分开取系数。
-    let raised = argb(shade(t.panel_bg, if t.dark { 1.14 } else { 0.94 }));
+    let raised = argb(shade(t.surface_raised, if t.dark { 1.14 } else { 0.94 }));
     // hover 走主题 hover 色（本来就带低透明度），再压一层同色系实底，
     // 免得浅色主题下 0x0E 的 alpha 几乎看不出"指到哪一行"
-    let hover_solid = argb(shade(t.panel_bg, if t.dark { 1.22 } else { 0.90 }));
+    let hover_solid = argb(shade(t.surface_raised, if t.dark { 1.22 } else { 0.90 }));
     ctx.set_theme(th);
     ctx.style_mut_of(th, |st| {
         let v = &mut st.visuals;
@@ -537,13 +537,13 @@ fn apply_style(ctx: &egui::Context) {
         // 透明度，压在白底上只有 3.1:1，说明文字看着发灰发虚。这里显式给一个
         // 透明度更高的同色：浅色 72%、深色 66%，两边的对比度都能到 5:1 左右。
         v.weak_text_color = Some(argb(
-            ((if t.dark { 0xA8 } else { 0xB8 }) << 24) | (t.text & 0x00FF_FFFF),
+            ((if t.dark { 0xA8 } else { 0xB8 }) << 24) | (t.text_primary & 0x00FF_FFFF),
         ));
         // 输入框/滑条槽：深色主题再暗一档才有凹陷感；浅色主题反向往亮推，
         // 让输入框从奶油面板上"浮"出来（再配合上面的 border 描边就有边界了）
-        v.extreme_bg_color = argb(shade(t.panel_bg, if t.dark { 0.86 } else { 1.04 }));
+        v.extreme_bg_color = argb(shade(t.surface_raised, if t.dark { 0.86 } else { 1.04 }));
         // 非交互文字兜底：次级文字色（别用 divider——那个带 0x12 alpha，当文字用会看不见）
-        v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, argb(t.text_dim));
+        v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, argb(t.text_muted));
     });
 }
 
@@ -683,7 +683,7 @@ struct Edits {
 impl eframe::App for SettingsApp {
     /// 首帧可见前的清屏色：跟主题面板底色一致，消除"先白一下再显示"的闪屏
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        argb(cfg::cur().panel_bg).to_normalized_gamma_f32()
+        argb(cfg::cur().surface_raised).to_normalized_gamma_f32()
     }
 
     /// 隐藏时 eframe 也会定期醒一次：只处理关窗（关闭即进程退出）
@@ -726,7 +726,7 @@ impl eframe::App for SettingsApp {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
-                    .fill(argb(cfg::cur().panel_bg))
+                    .fill(argb(cfg::cur().surface_raised))
                     .inner_margin(14.0),
             )
             .show(ui, |ui| {
@@ -754,7 +754,7 @@ impl eframe::App for SettingsApp {
                                 let txt = if sel {
                                     egui_soft::bold(g.label()).size(13.0).color(ink_on(cfg::cur().accent))
                                 } else {
-                                    egui::RichText::new(g.label()).size(13.0).color(argb(cfg::cur().text_body))
+                                    egui::RichText::new(g.label()).size(13.0).color(argb(cfg::cur().text_secondary))
                                 };
                                 if ui
                                     .add_sized([NAV_W, 30.0], egui::Button::selectable(sel, txt))
@@ -775,7 +775,7 @@ impl eframe::App for SettingsApp {
                         ui.painter().vline(
                             r.right() - 1.0,
                             r.y_range(),
-                            egui::Stroke::new(1.0, argb(cfg::cur().divider)),
+                            egui::Stroke::new(1.0, argb(cfg::cur().border_subtle)),
                         );
                     });
 
@@ -857,7 +857,7 @@ impl SettingsApp {
         let st = self.check.lock().map(|s| s.clone()).unwrap_or_default();
         let txt = egui::RichText::new(format!("v{}", crate::version::local()))
             .size(11.5)
-            .color(argb(cfg::cur().text_dim));
+            .color(argb(cfg::cur().text_muted));
         let resp = ui
             .add(egui::Label::new(txt).sense(egui::Sense::click()))
             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -926,7 +926,7 @@ impl SettingsApp {
             CheckState::Idle => {}
             CheckState::Running => {
                 ui.label(
-                    egui::RichText::new("检查更新中…").size(11.0).color(argb(cfg::cur().text_dim)),
+                    egui::RichText::new("检查更新中…").size(11.0).color(argb(cfg::cur().text_muted)),
                 );
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
             }
@@ -938,7 +938,7 @@ impl SettingsApp {
                         .color(if newer {
                             ok_green()
                         } else {
-                            argb(cfg::cur().text_dim)
+                            argb(cfg::cur().text_muted)
                         }),
                 );
             }
@@ -946,7 +946,7 @@ impl SettingsApp {
                 ui.label(
                     egui::RichText::new(format!("检查失败：{msg}"))
                         .size(11.0)
-                        .color(argb(cfg::cur().text_dim)),
+                        .color(argb(cfg::cur().text_muted)),
                 )
                 .on_hover_text(format!("请求的地址：{}", self.check_url_used));
             }
@@ -988,52 +988,36 @@ impl SettingsApp {
         ui.add_space(10.0);
         ui.add_space(10.0);
         section(ui, "外观");
-        // 外观主题：一排小色块，直接用主题自己的底色画，所见即所得
+        // 皮肤 × 明暗：7 套皮肤与深浅正交（对齐 docs/SKIN-PORT-SPEC.md）。
+        // 切皮肤/明暗都会自动套该皮肤的推荐透明度；拖滑杆只改 alpha 不换皮肤。
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
-            for (i, t) in crate::theme::ALL.iter().enumerate() {
-                let sel = i == settings::theme_index();
-                let (rect, resp) =
-                    ui.allocate_exact_size(egui::vec2(36.0, 26.0), egui::Sense::click());
-                let p = ui.painter();
-                // 先垫一块"模拟壁纸"：胶囊底都是半透明的，直接画在设置页背景上
-                // 会看不出差别（液态玻璃和深色玻璃会变成同一个灰），垫层中性色才真实
-                p.rect_filled(
-                    rect,
-                    egui::CornerRadius::same(7),
-                    egui::Color32::from_rgb(0x6E, 0x7C, 0x8A),
-                );
-                p.rect_filled(rect, egui::CornerRadius::same(7), argb(t.pill_bg));
-                // 画一条代表主文字的短横线：能直观看出该主题的对比度
-                let bar = egui::Rect::from_center_size(
-                    rect.center() - egui::vec2(4.0, 0.0),
-                    egui::vec2(13.0, 2.0),
-                );
-                p.rect_filled(bar, 1.0, argb(t.text));
-                p.rect_stroke(
-                    rect,
-                    egui::CornerRadius::same(7),
-                    egui::Stroke::new(1.0, argb(t.dock_edge.max(0x22_00_00_00))),
-                    egui::StrokeKind::Inside,
-                );
-                if sel {
-                    p.rect_stroke(
-                        rect.expand(1.5),
-                        egui::CornerRadius::same(9),
-                        egui::Stroke::new(1.5, argb(t.accent)),
-                        egui::StrokeKind::Outside,
-                    );
-                }
-                if resp.clicked() {
-                    settings::set_theme_index(i);
-                }
-                resp.on_hover_text(t.name);
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.label(
+                egui::RichText::new("皮肤")
+                    .size(12.5)
+                    .color(argb(cfg::cur().text_secondary)),
+            );
+            let cur_skin = crate::theme::skin();
+            egui::ComboBox::from_id_salt("skin_picker")
+                .selected_text(cur_skin.name())
+                .width(96.0)
+                .show_ui(ui, |ui| {
+                    for s in crate::theme::Skin::ALL {
+                        if ui.selectable_label(s == cur_skin, s.name()).clicked() {
+                            settings::set_skin(s);
+                        }
+                    }
+                });
+            ui.add_space(10.0);
+            let mode = if crate::theme::is_dark() { 1 } else { 0 };
+            if let Some(i) = seg(ui, &["浅色", "深色"], mode) {
+                settings::set_dark(i == 1);
             }
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(cfg::cur().name)
                     .size(12.5)
-                    .color(argb(cfg::cur().text_dim)),
+                    .color(argb(cfg::cur().text_muted)),
             );
         });
 
@@ -1501,7 +1485,7 @@ impl SettingsApp {
                 let dot_color = if dragging == Some(i) {
                     argb(cfg::cur().accent)
                 } else {
-                    argb(cfg::cur().text_dim)
+                    argb(cfg::cur().text_muted)
                 };
                 let c = hr.center();
                 for dx in [-3.0f32, 3.0] {
@@ -1520,7 +1504,7 @@ impl SettingsApp {
                 ui.label(
                     egui::RichText::new(format!("{}.", i + 1))
                         .size(11.5)
-                        .color(argb(cfg::cur().text_dim)),
+                        .color(argb(cfg::cur().text_muted)),
                 );
                 ui.label(egui::RichText::new(name.as_str()).size(12.5));
                 if target.starts_with("@admin:") {
@@ -1533,7 +1517,7 @@ impl SettingsApp {
                 ui.label(
                     egui::RichText::new(admin.as_str())
                         .size(11.0)
-                        .color(argb(cfg::cur().text_dim)),
+                        .color(argb(cfg::cur().text_muted)),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Button::new("移除").small()).clicked() {
@@ -1589,7 +1573,7 @@ impl SettingsApp {
             ui.label(
                 egui::RichText::new("快速添加")
                     .size(11.5)
-                    .color(argb(cfg::cur().text_dim)),
+                    .color(argb(cfg::cur().text_muted)),
             );
             let taskmgr = settings::taskmgr_path();
             let target = taskmgr.as_ref().map(|p| p.to_string_lossy().to_string());
@@ -1898,7 +1882,7 @@ impl SettingsApp {
                                 egui::Button::new(
                                     egui::RichText::new(st)
                                         .size(12.0)
-                                        .color(if mon { ok_green() } else { argb(cfg::cur().text_dim) }),
+                                        .color(if mon { ok_green() } else { argb(cfg::cur().text_muted) }),
                                 )
                                 .min_size(egui::vec2(72.0, 22.0)),
                             )
@@ -2437,7 +2421,7 @@ impl SettingsApp {
                             egui::RichText::new(name).size(12.5).color(if sel {
                                 ink_on(cfg::cur().accent)
                             } else {
-                                argb(cfg::cur().text_body)
+                                argb(cfg::cur().text_secondary)
                             }),
                         ))
                         .clicked()
@@ -2452,7 +2436,7 @@ impl SettingsApp {
                         egui::RichText::new("自定义").size(12.5).color(if custom {
                             ink_on(cfg::cur().accent)
                         } else {
-                            argb(cfg::cur().text_body)
+                            argb(cfg::cur().text_secondary)
                         }),
                     ))
                     .clicked()
@@ -2618,7 +2602,7 @@ impl SettingsApp {
                     ui.label(
                         egui::RichText::new(format!("{}:{}", a.host, a.port))
                             .size(11.0)
-                            .color(argb(cfg::cur().text_dim)),
+                            .color(argb(cfg::cur().text_muted)),
                     );
                     ui.label(
                         egui::RichText::new(if verified { "✓ 已连通" } else { "未验证" })
@@ -2626,7 +2610,7 @@ impl SettingsApp {
                             .color(if verified {
                                 ok_green()
                             } else {
-                                argb(cfg::cur().text_dim)
+                                argb(cfg::cur().text_muted)
                             }),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2771,7 +2755,7 @@ impl SettingsApp {
                 let dot_color = if dragging == Some(idx) {
                     argb(cfg::cur().accent)
                 } else {
-                    argb(cfg::cur().text_dim)
+                    argb(cfg::cur().text_muted)
                 };
                 let c = hr.center();
                 for dx in [-3.0f32, 3.0] {
@@ -2921,7 +2905,7 @@ impl SettingsApp {
                 let dot_color = if dragging == Some(idx) {
                     argb(cfg::cur().accent)
                 } else {
-                    argb(cfg::cur().text_dim)
+                    argb(cfg::cur().text_muted)
                 };
                 let c = hr.center();
                 for dx in [-3.0f32, 3.0] {
@@ -2997,7 +2981,7 @@ impl SettingsApp {
                             egui::Label::new(
                                 egui::RichText::new(name)
                                     .size(12.5)
-                                    .color(argb(cfg::cur().text_dim)),
+                                    .color(argb(cfg::cur().text_muted)),
                             )
                             .truncate(),
                         );
@@ -3129,14 +3113,14 @@ fn close_button(ui: &mut egui::Ui) -> egui::Response {
     let hovered = resp.hovered();
     let p = ui.painter();
     if hovered {
-        p.rect_filled(rect, 6.0_f32, argb(cfg::cur().hover));
+        p.rect_filled(rect, 6.0_f32, argb(cfg::cur().surface_hover));
     }
     let c = rect.center();
     let s = 4.5;
     // 常态用次级文字色、悬停升到主文字色：浅色主题下白线会消失在白底里
     let stroke = egui::Stroke::new(
         1.5,
-        argb(if hovered { cfg::cur().text } else { cfg::cur().text_dim }),
+        argb(if hovered { cfg::cur().text_primary } else { cfg::cur().text_muted }),
     );
     p.line_segment([c + egui::vec2(-s, -s), c + egui::vec2(s, s)], stroke);
     p.line_segment([c + egui::vec2(s, -s), c + egui::vec2(-s, s)], stroke);
@@ -3160,7 +3144,7 @@ fn section(ui: &mut egui::Ui, title: &str) {
     ui.label(
         egui_soft::bold(title)
             .size(12.5)
-            .color(argb(cfg::cur().text_body)),
+            .color(argb(cfg::cur().text_secondary)),
     );
     ui.add_space(8.0);
 }
@@ -3180,7 +3164,7 @@ fn seg(ui: &mut egui::Ui, options: &[&str], active: usize) -> Option<usize> {
                 egui::RichText::new(*o).size(12.0).color(if i == active {
                     ink_on(cfg::cur().accent)
                 } else {
-                    argb(cfg::cur().text_body)
+                    argb(cfg::cur().text_secondary)
                 }),
             );
             if ui.add(btn).clicked() {

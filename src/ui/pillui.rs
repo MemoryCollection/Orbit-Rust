@@ -211,7 +211,7 @@ impl PillUi {
                             egui::Align2::LEFT_CENTER,
                             v.clock,
                             time_font.clone(),
-                            argb(cfg::cur().text),
+                            argb(cfg::cur().text_primary),
                         );
                         ui.add_space(cw);
 
@@ -229,7 +229,7 @@ impl PillUi {
                                 rects_pts.push([rect.left(), rect.top(), rect.width(), rect.height()]);
                                 if resp.hovered() {
                                     hov_w = Some(i);
-                                    p.rect_filled(rect, 8.0_f32, argb(cfg::cur().hover));
+                                    p.rect_filled(rect, 8.0_f32, argb(cfg::cur().surface_hover));
                                 }
                                 if resp.contains_pointer()
                                     && ui.input(|inp| inp.pointer.primary_pressed())
@@ -270,7 +270,7 @@ impl PillUi {
                                         egui::Align2::LEFT_CENTER,
                                         &item.text,
                                         txt_font.clone(),
-                                        argb(cfg::cur().text_body),
+                                        argb(cfg::cur().text_secondary),
                                     );
                                 }
                             }

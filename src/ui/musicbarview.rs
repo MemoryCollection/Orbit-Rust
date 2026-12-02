@@ -75,7 +75,7 @@ pub fn paint(
             }
             if !drew_cover {
                 // 占位圆 + 音符（圆底跟随主题字色低透明派生，深浅主题都可辨）
-                p.circle_filled(center, d / 2.0, argb(with_alpha(cfg::cur().text, 0.15)));
+                p.circle_filled(center, d / 2.0, argb(with_alpha(cfg::cur().text_primary, 0.15)));
                 let icon = cfg::MUSIC_PLACEHOLDER;
                 let fid = egui::FontId::proportional(cfg::LYRIC_ICON_SIZE * 1.7);
                 p.text(center, egui::Align2::CENTER_CENTER, icon, fid, argb(cfg::cur().accent));
@@ -84,7 +84,7 @@ pub fn paint(
             p.circle_stroke(
                 center,
                 (d - 1.0) / 2.0,
-                egui::Stroke::new(1.0, argb(with_alpha(cfg::cur().text, 0.25))),
+                egui::Stroke::new(1.0, argb(with_alpha(cfg::cur().text_primary, 0.25))),
             );
 
             // 中心按钮：半透明圆盘 + 播放/暂停。
@@ -92,7 +92,7 @@ pub fn paint(
             // 浅色主题不再出现"深色盘 + 深色字"的不可读组合；hover 时盘更实。
             let bd = d * cfg::MUSIC_BTN_RATIO;
             let btn_alpha = if hovered { 0.90 } else { 0.65 };
-            p.circle_filled(center, bd / 2.0, argb(with_alpha(cfg::cur().panel_bg, btn_alpha)));
+            p.circle_filled(center, bd / 2.0, argb(with_alpha(cfg::cur().surface_raised, btn_alpha)));
             if playing {
                 // 暂停：两根竖条
                 let bw = (bd * 0.15).max(2.0);
@@ -103,12 +103,12 @@ pub fn paint(
                 p.rect_filled(
                     egui::Rect::from_min_size(egui::pos2(center.x - gapw / 2.0 - bw, y), egui::vec2(bw, bh)),
                     r,
-                    argb(cfg::cur().text),
+                    argb(cfg::cur().text_primary),
                 );
                 p.rect_filled(
                     egui::Rect::from_min_size(egui::pos2(center.x + gapw / 2.0, y), egui::vec2(bw, bh)),
                     r,
-                    argb(cfg::cur().text),
+                    argb(cfg::cur().text_primary),
                 );
             } else {
                 // 播放：三角形
@@ -120,7 +120,7 @@ pub fn paint(
                     egui::pos2(base_x, center.y + half_h),
                     egui::pos2(tip_x, center.y),
                 ];
-                p.add(egui::Shape::convex_polygon(pts, argb(cfg::cur().text), egui::Stroke::NONE));
+                p.add(egui::Shape::convex_polygon(pts, argb(cfg::cur().text_primary), egui::Stroke::NONE));
             }
 
             // 歌词（控制在前、歌词在后）
@@ -130,7 +130,7 @@ pub fn paint(
                 egui::Align2::LEFT_CENTER,
                 text,
                 egui::FontId::proportional(font),
-                argb(cfg::cur().text_body),
+                argb(cfg::cur().text_secondary),
             );
         },
     );

@@ -8,7 +8,7 @@
 use eframe::egui;
 
 use crate::config as cfg;
-use crate::egui_soft::{argb, glass_board_with, SoftBackend};
+use crate::egui_soft::{argb, SoftBackend};
 
 /// Dock 一帧的绘制输出（与原 render::DockRender 同语义，rgba 改为预乘域）。
 pub struct DockPainted {
@@ -239,24 +239,13 @@ impl DockView {
                 let board = egui::Rect::from_min_size(egui::pos2(ox, oy), egui::vec2(bw, bh));
                 // 圆角走统一设置（默认圆角矩形）；主题的 dock_radius 作上限
                 let radius = crate::settings::corner_radius()
-                    .min(cfg::cur().dock_radius)
+                    .min(cfg::cur().radius_dock)
                     .min(cross * 0.5)
                     .max(0.0);
                 let cr = egui::CornerRadius::same(radius.round() as u8);
-                // 底色 + 内描边（描边内移到 shrink(1.5)，羽化不出窗——
-                // 画在 shrink(0.5) 时会往壁纸溢一圈白边）
-                glass_board_with(&p, board, cr, cfg::ui_bg_effective());
-                // 迎光面的细反光：水平条画在上缘，竖排条画在左缘；两端内缩掉圆角，
-                // 免得直角的亮线从圆角里探出去
-                if vertical {
-                    let a = egui::pos2(ox + 1.0, oy + radius);
-                    let b = egui::pos2(ox + 1.0, oy + bh - radius);
-                    grad_quad(&p, a, b, 1.0, argb(cfg::cur().dock_glow), argb(cfg::cur().dock_glow));
-                } else {
-                    let a = egui::pos2(ox + radius, oy + 1.0);
-                    let b = egui::pos2(ox + bw - radius, oy + 1.0);
-                    grad_quad(&p, a, b, 1.0, argb(cfg::cur().dock_glow), argb(cfg::cur().dock_glow));
-                }
+                // 底色 + Sheen 高光 + Shadow 内投影，方向随 Dock 锚位
+                // （亮边画在内侧，避免贴边羽化溢出窗口）
+                crate::egui_soft::glass_board_dock(&p, board, cr);
 
                 // 沿主轴排布：图标组从左端内边距起排，右端细长条只在尾部占位
                 let mut pos = pad;
@@ -309,7 +298,7 @@ impl DockView {
                         let dc = (cross - cfg::DIVIDER_H) / 2.0;
                         let mid = pos + gap * 0.5;
                         // 两端淡出的细分隔线（纯 1px 实线在深底上太硬）
-                        let line = argb(cfg::cur().divider);
+                        let line = argb(cfg::cur().border_subtle);
                         if vertical {
                             fade_line(
                                 &p,
@@ -396,7 +385,7 @@ impl DockView {
                     // 平时整条透明，只保留命中区，悬停时条身变强调色 + 外放一圈柔光
                     // （向内画，窗口边不会裁掉）
                     if hovered_desktop {
-                        let text = cfg::cur().text;
+                        let text = cfg::cur().text_primary;
                         p.rect_filled(
                             bar.expand(2.5),
                             r_bar + 2.5,
@@ -480,15 +469,15 @@ impl DockView {
                 let p = ui.painter().clone();
                 p.rect_filled(
                     egui::Rect::from_min_size(egui::pos2(0.5, 0.5), egui::vec2(fw - 1.0, fh - 1.0)),
-                    egui::CornerRadius::same(cfg::cur().tip_radius as u8),
-                    argb(cfg::bg_alpha(cfg::cur().tip_bg)),
+                    egui::CornerRadius::same(cfg::cur().radius_popup as u8),
+                    argb(cfg::cur().surface_popup),
                 );
                 p.text(
                     egui::pos2(pad_x, pad_y),
                     egui::Align2::LEFT_TOP,
                     &s,
                     font.clone(),
-                    argb(cfg::cur().tip_text),
+                    argb(cfg::cur().text_primary),
                 );
             },
         );
@@ -570,9 +559,9 @@ impl DockView {
             |ui| {
                 let p = ui.painter().clone();
                 let board = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(fw, fh));
-                let rad = egui::CornerRadius::same(cfg::cur().panel_radius.min(12.0) as u8);
+                let rad = egui::CornerRadius::same(cfg::cur().radius_popup.min(12.0) as u8);
                 // 按胶囊的画法：只铺底，不画描边（描边羽化会溢出窗口边界成白边）
-                p.rect_filled(board, rad, argb(cfg::bg_alpha(cfg::cur().panel_bg)));
+                p.rect_filled(board, rad, argb(cfg::panel_bg_effective()));
                 for (i, label) in labels.iter().enumerate() {
                     let ry = pad + i as f32 * row_h;
                     let row = egui::Rect::from_min_size(
@@ -581,14 +570,14 @@ impl DockView {
                     );
                     rows_pt.push([row.min.x, row.min.y, row.width(), row.height()]);
                     if Some(i) == hovered {
-                        p.rect_filled(row, egui::CornerRadius::same(8), argb(cfg::cur().hover));
+                        p.rect_filled(row, egui::CornerRadius::same(8), argb(cfg::cur().surface_hover));
                     }
                     p.text(
                         egui::pos2(row.min.x + 9.0, row.center().y),
                         egui::Align2::LEFT_CENTER,
                         label,
                         font.clone(),
-                        argb(cfg::cur().text_body),
+                        argb(cfg::cur().text_secondary),
                     );
                     // 行尾「关闭窗口」×：画两条对角线（不依赖字体里的 ✕ 字形），
                     // 悬停×时垫红底、线变红，暗示这是关窗不是切窗
@@ -611,7 +600,7 @@ impl DockView {
                     let col = if is_close_hover {
                         egui::Color32::from_rgb(0xE0, 0x6C, 0x6C)
                     } else {
-                        argb(cfg::cur().text_dim)
+                        argb(cfg::cur().text_muted)
                     };
                     let sw = egui::Stroke::new(1.4, col);
                     p.line_segment(

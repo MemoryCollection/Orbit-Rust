@@ -389,10 +389,10 @@ fn paint(
                 egui::vec2(fw - PAD * 2.0, ROW_H),
             );
             if hot == Some(i) {
-                p.rect_filled(row, egui::CornerRadius::same(9), argb(t.hover));
+                p.rect_filled(row, egui::CornerRadius::same(9), argb(t.surface_hover));
             }
             // 左侧竖条：未读书多的红一点，免打扰的用暗色
-            let bar_color = if r.muted { t.text_dim } else { t.accent };
+            let bar_color = if r.muted { t.text_muted } else { t.accent };
             p.rect_filled(
                 egui::Rect::from_min_size(
                     egui::pos2(row.left() + 2.0, row.top() + 12.0),
@@ -403,11 +403,11 @@ fn paint(
             );
             // 会话名
             let name = ellipsize(soft, &r.chat, fw - PAD * 2.0 - 64.0, 16.0);
-            txt(&p, row.left() + 14.0, row.top() + 10.0, &name, 16.0, t.text);
+            txt(&p, row.left() + 14.0, row.top() + 10.0, &name, 16.0, t.text_primary);
             // 摘要
             if !r.summary.is_empty() {
                 let sub = ellipsize(soft, &r.summary, fw - PAD * 2.0 - 28.0, 13.0);
-                txt(&p, row.left() + 14.0, row.top() + 32.0, &sub, 13.0, t.text_dim);
+                txt(&p, row.left() + 14.0, row.top() + 32.0, &sub, 13.0, t.text_muted);
             }
             // 未读数徽标（右上）
             if r.unread > 0 {
@@ -421,7 +421,7 @@ fn paint(
                 let bx = row.right() - bw - 10.0;
                 let by = row.top() + 9.0;
                 let badge = egui::Rect::from_min_size(egui::pos2(bx, by), egui::vec2(bw, bh));
-                p.rect_filled(badge, egui::CornerRadius::same(9), argb(if r.muted { t.text_dim } else { t.accent }));
+                p.rect_filled(badge, egui::CornerRadius::same(9), argb(if r.muted { t.text_muted } else { t.accent }));
                 let tw = soft.text_width(&label, egui::FontId::proportional(12.0));
                 txt(
                     &p,

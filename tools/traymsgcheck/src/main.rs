@@ -1,4 +1,4 @@
-//! 直接复用产品里的 `src/traymsg.rs` 跑一遍"找回调目标 + 转发"，用来验证真代码。
+//! 直接复用产品里的 `src/platform/traymsg.rs` 跑一遍"找回调目标 + 转发"，用来验证真代码。
 //!
 //! 托盘排障常用模式（都按物理像素、per-monitor DPI aware）：
 //!   geom                  屏幕尺寸 + ORBIT_DOCK 窗口矩形
@@ -18,7 +18,7 @@ macro_rules! tlog {
     ($($t:tt)*) => { println!($($t)*) };
 }
 
-#[path = "../../../src/traymsg.rs"]
+#[path = "../../../src/platform/traymsg.rs"]
 mod traymsg;
 
 use windows::Win32::Foundation::RECT;

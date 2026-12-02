@@ -76,8 +76,8 @@ pub fn paint_list(
             // 底板 + 描边
             p.rect_filled(
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(fw, fh)),
-                egui::CornerRadius::same(cfg::cur().panel_radius as u8),
-                argb(cfg::bg_alpha(cfg::cur().panel_bg)),
+                egui::CornerRadius::same(cfg::cur().radius_popup as u8),
+                argb(cfg::panel_bg_effective()),
             );
             // 按胶囊的画法：只铺底不描边（描边羽化溢出窗口边界会成白边）
 
@@ -87,10 +87,10 @@ pub fn paint_list(
             } else {
                 head_h / 2.0 - th(s, title, cfg::PANEL_TITLE_SIZE) + 2.0
             };
-            txt(&p, pad, title_y, title, cfg::PANEL_TITLE_SIZE, cfg::cur().text);
+            txt(&p, pad, title_y, title, cfg::PANEL_TITLE_SIZE, cfg::cur().text_primary);
             if !subtitle.is_empty() {
                 let sh = th(s, subtitle, cfg::PANEL_SUB_SIZE);
-                txt(&p, pad, head_h - sh - 4.0, subtitle, cfg::PANEL_SUB_SIZE, cfg::cur().text_dim);
+                txt(&p, pad, head_h - sh - 4.0, subtitle, cfg::PANEL_SUB_SIZE, cfg::cur().text_muted);
             }
 
             // 右上标签页
@@ -109,14 +109,14 @@ pub fn paint_list(
                     let active = k == tab_active;
                     if active {
                         p.rect_filled(egui::Rect::from_min_size(egui::pos2(x, ty), egui::vec2(twid, tab_h)),
-                            egui::CornerRadius::same(HOT_R), argb(cfg::cur().hover));
+                            egui::CornerRadius::same(HOT_R), argb(cfg::cur().surface_hover));
                     } else if hovered == Some(TAB_BASE + k as u32) {
                         p.rect_filled(egui::Rect::from_min_size(egui::pos2(x, ty), egui::vec2(twid, tab_h)),
-                            egui::CornerRadius::same(HOT_R), argb(with_alpha(cfg::cur().text, 0.08)));
+                            egui::CornerRadius::same(HOT_R), argb(with_alpha(cfg::cur().text_primary, 0.08)));
                     }
                     let lx = x + (twid - label_w) / 2.0;
                     let ly = ty + (tab_h - th(s, label, cfg::PANEL_SUB_SIZE)) / 2.0;
-                    let c = if active { cfg::cur().text } else { cfg::cur().text_dim };
+                    let c = if active { cfg::cur().text_primary } else { cfg::cur().text_muted };
                     txt(&p, lx, ly, label, cfg::PANEL_SUB_SIZE, c);
                     hits.push((rect, TAB_BASE + k as u32));
                     x += twid + 4.0;
@@ -127,7 +127,7 @@ pub fn paint_list(
             let row_h = cfg::PANEL_ROW_H;
             if rows.is_empty() {
                 let eh = th(s, empty, cfg::PANEL_ROW_SUB);
-                txt(&p, pad, head_h + (row_h - eh) / 2.0, empty, cfg::PANEL_ROW_SUB, cfg::cur().text_dim);
+                txt(&p, pad, head_h + (row_h - eh) / 2.0, empty, cfg::PANEL_ROW_SUB, cfg::cur().text_muted);
             }
             for (i, row) in rows.iter().enumerate() {
                 let y = head_h + i as f32 * row_h;
@@ -136,7 +136,7 @@ pub fn paint_list(
                 if hovered == Some(id) {
                     p.rect_filled(
                         egui::Rect::from_min_size(egui::pos2(pad * 0.5, y + 1.0), egui::vec2(fw - pad, row_h - 2.0)),
-                        egui::CornerRadius::same(HOT_R), argb(cfg::cur().hover));
+                        egui::CornerRadius::same(HOT_R), argb(cfg::cur().surface_hover));
                 }
 
                 let mut x = pad;
@@ -152,12 +152,12 @@ pub fn paint_list(
                 if row.sub.is_empty() {
                     let tt = ellipsize(s, &row.title, room, cfg::PANEL_ROW_TITLE);
                     let tth = th(s, &tt, cfg::PANEL_ROW_TITLE);
-                    txt(&p, x, y + (row_h - tth) / 2.0, &tt, cfg::PANEL_ROW_TITLE, cfg::cur().text_body);
+                    txt(&p, x, y + (row_h - tth) / 2.0, &tt, cfg::PANEL_ROW_TITLE, cfg::cur().text_secondary);
                 } else {
                     let tt = ellipsize(s, &row.title, room, cfg::PANEL_ROW_TITLE);
-                    txt(&p, x, y + 8.0, &tt, cfg::PANEL_ROW_TITLE, cfg::cur().text_body);
+                    txt(&p, x, y + 8.0, &tt, cfg::PANEL_ROW_TITLE, cfg::cur().text_secondary);
                     let ss = ellipsize(s, &row.sub, room, cfg::PANEL_ROW_SUB);
-                    txt(&p, x, y + 26.0, &ss, cfg::PANEL_ROW_SUB, cfg::cur().text_dim);
+                    txt(&p, x, y + 26.0, &ss, cfg::PANEL_ROW_SUB, cfg::cur().text_muted);
                 }
                 if vw > 0.0 {
                     let rh = th(s, &row.value, cfg::PANEL_VALUE_SIZE);
@@ -220,11 +220,11 @@ pub fn paint_weather(
             // 底板（按胶囊的画法：只铺底不描边，描边羽化会溢出窗口成白边）
             p.rect_filled(
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(fw, fh)),
-                egui::CornerRadius::same(cfg::cur().panel_radius as u8), argb(cfg::bg_alpha(cfg::cur().panel_bg)));
+                egui::CornerRadius::same(cfg::cur().radius_popup as u8), argb(cfg::panel_bg_effective()));
 
             // 标题：当地 + 天气（强调色）
             let t1w = tw(s, "当地", 15.0 * k);
-            txt(&p, pad, 9.0 * k, "当地", 15.0 * k, cfg::cur().text);
+            txt(&p, pad, 9.0 * k, "当地", 15.0 * k, cfg::cur().text_primary);
             txt(&p, pad + t1w, 9.0 * k, "天气", 15.0 * k, cfg::cur().accent);
 
             // 右上刷新
@@ -234,23 +234,23 @@ pub fn paint_weather(
                 p.rect_filled(
                     egui::Rect::from_min_size(egui::pos2(refresh_rect[0] - 6.0, refresh_rect[1]),
                         egui::vec2(refresh_rect[2] + 12.0, refresh_rect[3])),
-                    egui::CornerRadius::same(HOT_R), argb(cfg::cur().hover));
+                    egui::CornerRadius::same(HOT_R), argb(cfg::cur().surface_hover));
             }
             let rw = tw(s, "刷新", cfg::WEATHER_DETAIL_SIZE * k);
             let rh = th(s, "刷新", cfg::WEATHER_DETAIL_SIZE * k);
             txt(&p, refresh_rect[0] + (refresh_w - rw) / 2.0,
                 refresh_rect[1] + (refresh_rect[3] - rh) / 2.0,
-                "刷新", cfg::WEATHER_DETAIL_SIZE * k, cfg::cur().text_dim);
+                "刷新", cfg::WEATHER_DETAIL_SIZE * k, cfg::cur().text_muted);
 
             // 时间 + 日期（右对齐到刷新左侧）
             let twid = tw(s, &v.time, 14.0 * k);
             let thh = th(s, &v.time, 14.0 * k);
             let tx = refresh_rect[0] - 14.0 * k - twid;
-            txt(&p, tx, 9.0 * k, &v.time, 14.0 * k, cfg::cur().text);
+            txt(&p, tx, 9.0 * k, &v.time, 14.0 * k, cfg::cur().text_primary);
             let dw = tw(s, &v.date, cfg::WEATHER_DETAIL_SIZE * k);
             let dh = th(s, &v.date, cfg::WEATHER_DETAIL_SIZE * k);
             txt(&p, tx - 8.0 * k - dw, 9.0 * k + (thh - dh) / 2.0,
-                &v.date, cfg::WEATHER_DETAIL_SIZE * k, cfg::cur().text_dim);
+                &v.date, cfg::WEATHER_DETAIL_SIZE * k, cfg::cur().text_muted);
 
             // ---- 左：实况 ----
             let top = 34.0 * k;
@@ -272,17 +272,17 @@ pub fn paint_weather(
 
             // ① 图标 + 大号温度
             txt(&p, pad + (icon_box - iw) / 2.0, top, &v.icon, cfg::WEATHER_ICON_SIZE * k, v.icon_argb);
-            txt(&p, pad + icon_box + 10.0 * k, top + 2.0 * k, &v.temp, cfg::WEATHER_TEMP_SIZE * k, cfg::cur().text);
+            txt(&p, pad + icon_box + 10.0 * k, top + 2.0 * k, &v.temp, cfg::WEATHER_TEMP_SIZE * k, cfg::cur().text_primary);
             // ② 天气 · 城市
             let sub_y = top + LEFT_SUB_DY * k;
-            txt(&p, pad, sub_y, &v.condition, cfg::WEATHER_COND_SIZE * k, cfg::cur().text);
+            txt(&p, pad, sub_y, &v.condition, cfg::WEATHER_COND_SIZE * k, cfg::cur().text_primary);
             txt(&p, pad + cond_w + 8.0 * k, sub_y + (cond_h - city_h),
-                &v.city, cfg::WEATHER_CITY_SIZE * k, cfg::cur().text_dim);
+                &v.city, cfg::WEATHER_CITY_SIZE * k, cfg::cur().text_muted);
             // ③ 详情 + 来源
             let mut y = top + LEFT_DET_DY * k;
             for line in v.details.iter().take(2) {
                 let t = ellipsize(s, line, left_w, cfg::WEATHER_DETAIL_SIZE * k);
-                txt(&p, pad, y, &t, cfg::WEATHER_DETAIL_SIZE * k, cfg::cur().text_dim);
+                txt(&p, pad, y, &t, cfg::WEATHER_DETAIL_SIZE * k, cfg::cur().text_muted);
                 y += LEFT_DET_STEP * k;
             }
             txt(&p, pad, y + LEFT_REP_GAP * k, &v.report, 10.0 * k, cfg::cur().icon_dim);
@@ -291,7 +291,7 @@ pub fn paint_weather(
             let divx = pad + left_w + 10.0 * k;
             p.rect_filled(
                 egui::Rect::from_min_size(egui::pos2(divx, top), egui::vec2(1.0, 140.0 * k)),
-                0.0_f32, argb(cfg::cur().divider));
+                0.0_f32, argb(cfg::cur().border_subtle));
 
             // ---- 右：四天 ----
             let days_y = 44.0 * k;
@@ -301,20 +301,20 @@ pub fn paint_weather(
                 let cw = (fw - start - pad) / cols;
                 for (i, d) in v.days.iter().take(4).enumerate() {
                     let center = start + i as f32 * cw + cw / 2.0;
-                    let argb_day = if i == 0 { cfg::cur().text } else { cfg::cur().text_dim };
+                    let argb_day = if i == 0 { cfg::cur().text_primary } else { cfg::cur().text_muted };
 
                     let lw = tw(s, &d.label, cfg::WEATHER_DAY_LABEL * k);
                     txt(&p, center - lw / 2.0, days_y + 1.0 * k, &d.label, cfg::WEATHER_DAY_LABEL * k, argb_day);
                     let icw = tw(s, &d.icon, cfg::WEATHER_DAY_ICON * k);
                     txt(&p, center - icw / 2.0, days_y + 21.0 * k, &d.icon, cfg::WEATHER_DAY_ICON * k, d.icon_argb);
                     let hw = tw(s, &d.high, cfg::WEATHER_DAY_HIGH * k);
-                    txt(&p, center - hw / 2.0, days_y + 46.0 * k, &d.high, cfg::WEATHER_DAY_HIGH * k, cfg::cur().text);
+                    txt(&p, center - hw / 2.0, days_y + 46.0 * k, &d.high, cfg::WEATHER_DAY_HIGH * k, cfg::cur().text_primary);
                     let lw2 = tw(s, &d.low, cfg::WEATHER_DAY_LOW * k);
-                    txt(&p, center - lw2 / 2.0, days_y + 66.0 * k, &d.low, cfg::WEATHER_DAY_LOW * k, cfg::cur().text_dim);
+                    txt(&p, center - lw2 / 2.0, days_y + 66.0 * k, &d.low, cfg::WEATHER_DAY_LOW * k, cfg::cur().text_muted);
                     if !d.text.is_empty() {
                         let t = ellipsize(s, &d.text, cw - 2.0, cfg::WEATHER_DAY_TEXT * k);
                         let tww = tw(s, &t, cfg::WEATHER_DAY_TEXT * k);
-                        txt(&p, center - tww / 2.0, days_y + 86.0 * k, &t, cfg::WEATHER_DAY_TEXT * k, cfg::cur().text_body);
+                        txt(&p, center - tww / 2.0, days_y + 86.0 * k, &t, cfg::WEATHER_DAY_TEXT * k, cfg::cur().text_secondary);
                     }
                     if !d.note.is_empty() {
                         let t = ellipsize(s, &d.note, cw - 2.0, cfg::WEATHER_DAY_WIND * k);
@@ -368,16 +368,16 @@ pub fn paint_usb(
             let p = ui.painter().clone();
             p.rect_filled(
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(fw, fh)),
-                egui::CornerRadius::same(cfg::cur().panel_radius as u8),
-                argb(cfg::bg_alpha(cfg::cur().panel_bg)),
+                egui::CornerRadius::same(cfg::cur().radius_popup as u8),
+                argb(cfg::panel_bg_effective()),
             );
 
             // 标题 + 副标题（与列表面板同一套节奏）
             let title_y = head_h / 2.0 - th(s, &v.title, cfg::PANEL_TITLE_SIZE) + 2.0;
-            txt(&p, pad, title_y, &v.title, cfg::PANEL_TITLE_SIZE, cfg::cur().text);
+            txt(&p, pad, title_y, &v.title, cfg::PANEL_TITLE_SIZE, cfg::cur().text_primary);
             if !v.subtitle.is_empty() {
                 let sh = th(s, &v.subtitle, cfg::PANEL_SUB_SIZE);
-                txt(&p, pad, head_h - sh - 4.0, &v.subtitle, cfg::PANEL_SUB_SIZE, cfg::cur().text_dim);
+                txt(&p, pad, head_h - sh - 4.0, &v.subtitle, cfg::PANEL_SUB_SIZE, cfg::cur().text_muted);
             }
 
             for (i, row) in v.rows.iter().enumerate() {
@@ -388,7 +388,7 @@ pub fn paint_usb(
                     p.rect_filled(
                         egui::Rect::from_min_size(egui::pos2(pad * 0.5, y + 1.0),
                             egui::vec2(fw - pad, row_h - 2.0)),
-                        egui::CornerRadius::same(HOT_R), argb(cfg::cur().hover));
+                        egui::CornerRadius::same(HOT_R), argb(cfg::cur().surface_hover));
                 }
 
                 // 矢量 U 盘图标
@@ -404,28 +404,28 @@ pub fn paint_usb(
                 let room = (open_x - x - 8.0).max(24.0);
 
                 let tt = ellipsize(s, &row.title, room, cfg::PANEL_ROW_TITLE);
-                txt(&p, x, y + 8.0, &tt, cfg::PANEL_ROW_TITLE, cfg::cur().text_body);
+                txt(&p, x, y + 8.0, &tt, cfg::PANEL_ROW_TITLE, cfg::cur().text_secondary);
                 let ss = ellipsize(s, &row.sub, room, cfg::PANEL_ROW_SUB);
-                txt(&p, x, y + 26.0, &ss, cfg::PANEL_ROW_SUB, cfg::cur().text_dim);
+                txt(&p, x, y + 26.0, &ss, cfg::PANEL_ROW_SUB, cfg::cur().text_muted);
 
                 // 「打开」按钮：描边 + 常规色
                 let open_rect = egui::Rect::from_min_size(egui::pos2(open_x, by), egui::vec2(open_w, btn_h));
                 let open_hot = hovered == Some(id) || hovered == Some(USB_EJECT_BASE + id);
                 if open_hot {
-                    p.rect_filled(open_rect, egui::CornerRadius::same(HOT_R), argb(cfg::cur().hover));
+                    p.rect_filled(open_rect, egui::CornerRadius::same(HOT_R), argb(cfg::cur().surface_hover));
                 }
                 p.rect_stroke(open_rect, egui::CornerRadius::same(HOT_R),
                     egui::Stroke::new(1.0, argb(cfg::cur().icon_dim)), egui::StrokeKind::Inside);
                 let ow = tw(s, "打开", USB_BTN_SIZE);
                 let oh = th(s, "打开", USB_BTN_SIZE);
                 txt(&p, open_x + (open_w - ow) / 2.0, by + (btn_h - oh) / 2.0,
-                    "打开", USB_BTN_SIZE, cfg::cur().text_dim);
+                    "打开", USB_BTN_SIZE, cfg::cur().text_muted);
 
                 // 「弹出」按钮：强调色（安全移除是主操作）
                 let ej_rect = egui::Rect::from_min_size(egui::pos2(ej_x, by), egui::vec2(ej_w, btn_h));
                 let ej_hot = hovered == Some(USB_EJECT_BASE + id);
                 if ej_hot {
-                    p.rect_filled(ej_rect, egui::CornerRadius::same(HOT_R), argb(cfg::cur().hover));
+                    p.rect_filled(ej_rect, egui::CornerRadius::same(HOT_R), argb(cfg::cur().surface_hover));
                 }
                 p.rect_stroke(ej_rect, egui::CornerRadius::same(HOT_R),
                     egui::Stroke::new(1.0, argb(cfg::cur().accent)), egui::StrokeKind::Inside);

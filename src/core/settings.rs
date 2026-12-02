@@ -14,7 +14,7 @@
 //!                         模块条 / 音乐条）/ Dock / 展开面板 / 开始菜单 / 横幅一起调，
 //!                         天气卡片不受影响。**只调板面底色的 alpha，文字和图标不参与**：
 //!                         拉到 100% 底色完全不透明，拉低只让背景透出桌面，
-//!                         见 `config::bg_alpha` / `config::ui_bg_effective`。
+//!                         见 `config::dock_alpha` / `config::ui_bg_effective`。
 //!                         老版本的 `pill_alpha` / `dock_alpha` 仍会被读取并合并成这一条。
 //! - `pill_scale`         胶囊（含模块条 / 音乐条）整体大小 0.8 ~ 1.35，默认 1.0。
 //!                         1.0 = 滑条 100%，实际倍率是"老的基准 × 0.85"
@@ -23,10 +23,10 @@
 //! - `corner_radius`      统一圆角半径（逻辑点，0 ~ 22，默认 14）：
 //!                         顶部胶囊 / 音乐条 / 模块条 / Dock 共用；默认是圆角矩形，
 //!                         调到条高一半即完全胶囊形
-//! - `theme`              外观主题 key（`calm_light` / `calm_dark` / `glass2_light` /
-//!                         `glass2_dark` / `m3_light` / `m3_dark`）；三套风格各带深浅色。
-//!                         老版本的 `glass`/`liquid`/`mica`/`paper`/`neon`/`terminal`
-//!                         会被 `legacy_theme_key` 就近映射到新 key
+//! - `theme`              外观主题 key：`{皮肤}_{light|dark}`，皮肤 = orbit / fluent /
+//!                         translucent / flat / neon / mac / glass（见 docs/SKIN-PORT-SPEC.md）。
+//!                         老版本的 calm/glass2/m3 与更早的 glass/liquid/mica/paper/neon/
+//!                         terminal 会被 `legacy_theme_key` 就近映射到新皮肤并保留明暗
 //! - `pill_anchor`        胶囊位置/形状：`float`（悬浮顶部，默认）/ `island`（吸顶刘海，
 //!                          贴屏幕顶、顶边两角张开成"耳"）。老值 `bottom`（吸底）已取消，
 //!                          读到就按 `float` 处理
@@ -95,7 +95,7 @@ const CORNER_DEFAULT: f32 = 14.0;
 /// 界面透明度上下限（再低就看不清了）；滑条量程直接用这两个值。
 /// 一个值管所有 Orbit 界面（天气卡片除外）：胶囊 / 模块条 / 音乐条 / Dock /
 /// 展开面板 / 开始菜单 / 横幅。
-pub const ALPHA_MIN: f32 = 0.2;
+pub const ALPHA_MIN: f32 = 0.25;
 pub const ALPHA_MAX: f32 = 1.0;
 /// 胶囊（含模块条 / 音乐条）整体缩放上下限。1.0 = 基准尺寸。
 /// 缩放的是"逻辑点"而不是像素：文字与图标按新尺寸重新排版光栅化，不会发虚。
@@ -691,17 +691,35 @@ pub fn theme_index() -> usize {
     crate::theme::index()
 }
 
-/// 切换主题：改内存索引 + 落盘 + 通知重绘。
-///
-/// 主题只影响绘制，不需要重建窗口；`version()` 变化后各窗口下一次 timer
-/// 轮询就会用新颜色重画一遍。
-pub fn set_theme_index(i: usize) {
-    if i == crate::theme::index() {
+/// 切皮肤：换主题并把滑杆设到该皮肤的推荐透明度（规格 §1.2）。
+/// 切明暗也走这里可以保持当前皮肤的推荐值；仅拖滑杆不换皮肤。
+pub fn set_theme_index_with_alpha(i: usize) {
+    if i >= crate::theme::all().len() {
         return;
     }
-    crate::theme::set_index(i);
+    let alpha = crate::theme::all()[i].recommended_alpha;
+    if i != crate::theme::index() {
+        crate::theme::set_index(i);
+    }
+    preview_ui_alpha(alpha);
     save();
     bump();
+}
+
+/// 切皮肤 Id（保持当前明暗），自动套推荐透明度
+pub fn set_skin(skin: crate::theme::Skin) {
+    let dark = crate::theme::is_dark();
+    if let Some(i) = crate::theme::index_of_skin_dark(skin, dark) {
+        set_theme_index_with_alpha(i);
+    }
+}
+
+/// 切明暗（保持当前皮肤），同样套推荐透明度
+pub fn set_dark(dark: bool) {
+    let skin = crate::theme::skin();
+    if let Some(i) = crate::theme::index_of_skin_dark(skin, dark) {
+        set_theme_index_with_alpha(i);
+    }
 }
 
 /// 胶囊锚位/形状
@@ -2425,17 +2443,19 @@ fn migrate_date_style(s: &str) -> &'static str {
     }
 }
 
-/// 老版本（三套风格之前）的 6 个主题 key → 新三套风格里最接近的变体。
+/// 老版本主题 key → 新 7 套皮肤里最接近的变体。
 ///
-/// 旧 key 已经不在 `theme::ALL` 里，反查会失败；不映射的话用户升级后主题会
-/// 悄悄跳回默认，这里给它一个"就近"的落点，至少深浅色不反。
+/// 旧三风格（平静 / 玻璃 2.0 / Material 3）已整体删除，旧 key 反查会失败；
+/// 就近映射到新皮肤并保留明暗，避免用户升级后外观跳变。
+/// 映射：平静 → macOS（圆润玻璃）、玻璃 2.0 → 玻璃、M3 → Fluent。
 fn legacy_theme_key(old: &str) -> Option<&'static str> {
     match old.trim().to_lowercase().as_str() {
-        "glass" | "liquid" => Some("glass2_dark"),
-        "mica" => Some("glass2_light"),
-        "paper" => Some("calm_light"),
-        "neon" => Some("m3_dark"),
-        "terminal" => Some("calm_dark"),
+        "glass" | "liquid" | "glass2_dark" => Some("glass_dark"),
+        "mica" | "glass2_light" => Some("glass_light"),
+        "paper" | "calm_light" => Some("mac_light"),
+        "terminal" | "calm_dark" => Some("mac_dark"),
+        "neon" | "m3_dark" => Some("fluent_dark"),
+        "m3_light" => Some("fluent_light"),
         _ => None,
     }
 }
@@ -2637,8 +2657,8 @@ fn append_missing() {
         ),
         (
             "theme",
-            "# 外观主题：calm_light/calm_dark（平静极简）/ glass2_light/glass2_dark（玻璃 2.0）\n\
-             # m3_light/m3_dark（Material 3）；设置页里点色块切换\ntheme=calm_light\n",
+            "# 外观主题：orbit/fluent/translucent/flat/neon/mac/glass × light/dark，\n\
+             # 如 fluent_dark；设置页里选皮肤 + 明暗。切皮肤会自动套推荐透明度\ntheme=orbit_light\n",
         ),
         ("pill_anchor", "# 胶囊位置形状：float / island（吸顶刘海）\npill_anchor=float\n"),
         ("dock_anchor", "# Dock 靠屏幕哪条边：bottom / top / left / right\ndock_anchor=bottom\n"),
@@ -2864,8 +2884,13 @@ fn load() {
                 if crate::theme::index_of(v).is_some() {
                     tkey = v.to_string();
                 } else if let Some(new) = legacy_theme_key(v) {
-                    // 老版本的 6 套风格已删除：就近映射到新三套里最像的一个变体
+                    // 老版本的旧风格已删除：就近映射到新皮肤里最像的一个变体
                     tkey = new.to_string();
+                } else if let Some(skin) = crate::theme::parse_skin(v) {
+                    // 只写了皮肤 Id（如 "mac"）：落到该皮肤的浅色变体
+                    if let Some(i) = crate::theme::first_index_of_skin(skin) {
+                        tkey = crate::theme::all()[i].key.to_string();
+                    }
                 }
             }
             "pill_anchor" => {
@@ -3374,7 +3399,8 @@ mod tests {
 
     #[test]
     fn legacy_theme_keys_map_to_new_styles() {
-        // 老的 6 套风格已删除：深浅色不能反，且映射结果必须是现在真实存在的 key
+        // 老版本（更早的 6 套 + 三风格时代）的 key 已删除：深浅色不能反，
+        // 且映射结果必须是现在真实存在的 key
         for (old, want_dark) in [
             ("glass", true),
             ("liquid", true),
@@ -3382,13 +3408,18 @@ mod tests {
             ("paper", false),
             ("neon", true),
             ("terminal", true),
+            ("calm_light", false),
+            ("calm_dark", true),
+            ("glass2_light", false),
+            ("glass2_dark", true),
+            ("m3_light", false),
+            ("m3_dark", true),
         ] {
             let new = legacy_theme_key(old).unwrap_or_else(|| panic!("{old} 没映射"));
             let i = crate::theme::index_of(new).unwrap_or_else(|| panic!("{new} 不存在"));
-            assert_eq!(crate::theme::ALL[i].dark, want_dark, "{old} → {new} 深浅反了");
+            assert_eq!(crate::theme::all()[i].dark, want_dark, "{old} → {new} 深浅反了");
         }
         // 不认识的值不算老 key（交给默认主题）
-        assert_eq!(legacy_theme_key("calm_light"), None);
         assert_eq!(legacy_theme_key("随便写的"), None);
     }
 

@@ -1012,7 +1012,7 @@ impl App {
                         title: clipboard::preview(&c.text, 40),
                         sub: String::new(),
                         value: c.at.clone(),
-                        value_argb: cfg::cur().text_dim,
+                        value_argb: cfg::cur().text_muted,
                         pin: Some(c.pinned),
                     });
                 }

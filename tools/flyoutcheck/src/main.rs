@@ -1,4 +1,4 @@
-//! 验证 `src/flyout.rs`：一个进程开个 tool window 当"悬停弹窗"，另一份进程触发重定位。
+//! 验证 `src/platform/flyout.rs`：一个进程开个 tool window 当"悬停弹窗"，另一份进程触发重定位。
 
 #[macro_export]
 macro_rules! tlog {
@@ -10,7 +10,7 @@ macro_rules! vlog {
     ($($t:tt)*) => { println!($($t)*) };
 }
 
-#[path = "../../../src/flyout.rs"]
+#[path = "../../../src/platform/flyout.rs"]
 mod flyout;
 
 use windows::core::{w, PCWSTR};
@@ -61,7 +61,7 @@ fn main() {
                 right: a[5].parse().unwrap(),
                 bottom: a[6].parse().unwrap(),
             };
-            flyout::watch(pid, HWND::default(), cap, (cap.left + cap.right) / 2, "测试图标", false);
+            flyout::watch(pid, HWND::default(), cap, ((cap.left + cap.right) / 2, (cap.top + cap.bottom) / 2), "测试图标", false);
             std::thread::sleep(std::time::Duration::from_millis(7000));
         }
         Some("realmove") => {
@@ -213,7 +213,7 @@ fn main() {
                 right: a[5].parse().unwrap(),
                 bottom: a[6].parse().unwrap(),
             };
-            flyout::watch(pid, HWND::default(), cap, (cap.left + cap.right) / 2, "测试图标", false);
+            flyout::watch(pid, HWND::default(), cap, ((cap.left + cap.right) / 2, (cap.top + cap.bottom) / 2), "测试图标", false);
             std::thread::sleep(std::time::Duration::from_millis(1200));
             for (h, r) in windows(pid) {
                 println!("  pid={pid} hwnd={:#x} ({},{},{},{})", h.0 as usize, r.left, r.top, r.right, r.bottom);
