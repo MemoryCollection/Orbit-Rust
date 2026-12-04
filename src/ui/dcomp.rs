@@ -44,14 +44,15 @@ pub struct DcompLayer {
     /// 持有 D3D device 保活（DComp device 从它的 DXGI device 创建）
     _d3d: ID3D11Device,
     ctx: ID3D11DeviceContext,
-    /// 承载内容的 surface（尺寸变化时重建）
+    /// 承载内容的 surface（容量固定，content 生命周期内不替换）
     surface: IDCompositionSurface,
-    visual: IDCompositionVisual,
+    _visual: IDCompositionVisual,
     /// 根视觉树宿主，按窗口持有
     _target: IDCompositionTarget,
     dcomp: IDCompositionDevice,
-    w: u32,
-    h: u32,
+    /// surface 容量（像素）：attach 时按窗口最大可能尺寸分配
+    cap_w: u32,
+    cap_h: u32,
 }
 
 /// 给失败点打标签，避免只看到"参数错误"却不知道是哪一步。
@@ -70,7 +71,11 @@ macro_rules! step {
 impl DcompLayer {
     /// 给窗口挂上 DirectComposition 视觉树 + DWM 亚克力。
     /// 调用前窗口必须以 `WS_EX_NOREDIRECTIONBITMAP` 创建。
-    pub fn attach(hwnd: HWND, w: u32, h: u32) -> windows::core::Result<Self> {
+    ///
+    /// `cap_w/cap_h` 是 surface 容量，请传**窗口最大可能尺寸**（如音乐条用
+    /// `LYRIC_MAX_W × PILL_H`）。容量固定后 content 不再替换，只更新像素，
+    /// 避免尺寸频繁变化时 `Commit` 报 `SURFACE_BEING_RENDERED`。
+    pub fn attach(hwnd: HWND, cap_w: u32, cap_h: u32) -> windows::core::Result<Self> {
         unsafe {
             // 1) D3D11 设备（BGRA 支持是 DirectComposition 的硬性要求）
             let mut device: Option<ID3D11Device> = None;
@@ -104,12 +109,12 @@ impl DcompLayer {
                 dcomp.CreateTargetForHwnd(hwnd, true)
             );
             let visual = step!("CreateVisual", dcomp.CreateVisual());
-            let (w, h) = (w.max(1), h.max(1));
+            let (cap_w, cap_h) = (cap_w.max(1), cap_h.max(1));
             let surface = step!(
                 "CreateSurface",
                 dcomp.CreateSurface(
-                    w,
-                    h,
+                    cap_w,
+                    cap_h,
                     DXGI_FORMAT_B8G8R8A8_UNORM,
                     DXGI_ALPHA_MODE_PREMULTIPLIED,
                 )
@@ -136,49 +141,23 @@ impl DcompLayer {
                 _d3d: d3d,
                 ctx,
                 surface,
-                visual,
+                _visual: visual,
                 _target: target,
                 dcomp,
-                w,
-                h,
+                cap_w,
+                cap_h,
             })
         }
     }
 
-    /// 尺寸变化时重建 surface（DirectComposition 内容尺寸固定）。
-    pub fn resize(&mut self, w: u32, h: u32) -> windows::core::Result<()> {
-        let (w, h) = (w.max(1), h.max(1));
-        if w == self.w && h == self.h {
-            return Ok(());
-        }
-        unsafe {
-            let surface = step!(
-                "CreateSurface(resize)",
-                self.dcomp.CreateSurface(
-                    w,
-                    h,
-                    DXGI_FORMAT_B8G8R8A8_UNORM,
-                    DXGI_ALPHA_MODE_PREMULTIPLIED,
-                )
-            );
-            step!(
-                "SetContent(resize)",
-                self.visual.SetContent(Some(&surface as &IUnknown))
-            );
-            step!("Commit(resize)", self.dcomp.Commit());
-            self.surface = surface;
-            self.w = w;
-            self.h = h;
-        }
-        Ok(())
-    }
-
-    /// 把一帧预乘 BGRA 贴上屏。`bgra` 长度须 >= w*h*4。
+    /// 把一帧预乘 BGRA 贴上屏。`bgra` 长度须 >= w*h*4，且 w/h 不得超过
+    /// attach 时的容量。超出容量的部分会被裁剪（不重建 surface，保证 content 稳定）。
     pub fn present(&mut self, bgra: &[u8], w: i32, h: i32) -> windows::core::Result<()> {
         if w <= 0 || h <= 0 {
             return Ok(());
         }
-        self.resize(w as u32, h as u32)?;
+        let w = (w as u32).min(self.cap_w);
+        let h = (h as u32).min(self.cap_h);
         unsafe {
             // windows 0.58 提供泛型 BeginDraw<T>：直接请求 IDXGISurface
             let mut offset = POINT::default();
@@ -198,14 +177,16 @@ impl DcompLayer {
             let dst = mapped.pData as *mut u8;
             if !dst.is_null() {
                 let row_bytes = (w as usize) * 4;
-                // D3D11 的 RowPitch 可能大于 w*4（对齐），必须逐行拷贝
-                for y in 0..h as usize {
-                    let src = &bgra[y * row_bytes..(y + 1) * row_bytes];
-                    std::ptr::copy_nonoverlapping(
-                        src.as_ptr(),
-                        dst.add(y * mapped.RowPitch as usize),
-                        row_bytes,
-                    );
+                // D3D11 的 RowPitch 可能大于 w*4（对齐），必须逐行拷贝。
+                // 先整行清零（WRITE_DISCARD 的纹理内容是未定义的，且上一帧较宽
+                // 时右侧会残留旧像素），再写入本帧有效宽度。
+                for y in 0..self.cap_h as usize {
+                    let row = dst.add(y * mapped.RowPitch as usize);
+                    std::ptr::write_bytes(row, 0, self.cap_w as usize * 4);
+                    if y < h as usize {
+                        let src = &bgra[y * row_bytes..(y + 1) * row_bytes];
+                        std::ptr::copy_nonoverlapping(src.as_ptr(), row, row_bytes);
+                    }
                 }
             }
             self.ctx.Unmap(&tex, 0);

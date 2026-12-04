@@ -195,7 +195,10 @@ pub fn show(v: &View) {
                 LAYER.with(|cell| {
                     let mut slot = cell.borrow_mut();
                     if slot.is_none() {
-                        match crate::dcomp::DcompLayer::attach(h, w as u32, hh as u32) {
+                        // surface 容量按音乐条的最大可能宽度分配（不随歌词滚动变），
+                        // 否则每帧换 surface 会导致 Commit 报 SURFACE_BEING_RENDERED。
+                        let cap_w = (cfg::LYRIC_MAX_W * scale).ceil() as u32;
+                        match crate::dcomp::DcompLayer::attach(h, cap_w, hh as u32) {
                             Ok(l) => *slot = Some(l),
                             Err(e) => crate::tlog!("[musicbar] DcompLayer attach 失败：{e:?}"),
                         }
