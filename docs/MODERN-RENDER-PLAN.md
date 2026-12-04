@@ -149,7 +149,8 @@ impl DcompLayer {
 - [x] A1. Cargo.toml 加 `DirectComposition` / `Dxgi` / `Dxgi_Common` / `Direct3D` / `Direct3D11` features（已加，Direct3D 为 D3D_DRIVER_TYPE 所需）。
 - [x] A2. 新建 `src/ui/dcomp.rs`，实现 `DcompLayer::attach / present / resize`。
   - **实现选择（2026-12-04 修正）**：`dcomp.CreateSurface(w, h, BGRA8, PREMULTIPLIED)` → `visual.SetContent(surface as IDCompositionSurface)` → 每帧 `surface.BeginDraw::<IDXGISurface>()` → `cast::<ID3D11Texture2D>()` → `Map(WRITE_DISCARD)` 逐行写 BGRA → `Unmap` → `EndDraw` → `Commit`。
-  - **踩坑**：首版用"自建 D3D11 纹理 + `SetContent(texture as IUnknown)`"，实机 `attach` 每帧报 `E_INVALIDARG (0x80070057)`，NCRB 窗口不显示任何内容（看不见音乐条）。查微软文档确认 `SetContent` 只接受 `IDCompositionSurface` / `IDXGISwapChain1` / `CreateSurfaceFromHandle` 包装对象，**不接受裸 D3D11 纹理**。已改为 `CreateSurface` 路径。`attach` 每一步都加了 `[dcomp] xxx 失败` 日志，以后出错能直接看是哪一步。
+  - **踩坑 1**：首版用"自建 D3D11 纹理 + `SetContent(texture as IUnknown)`"，实机 `attach` 每帧报 `E_INVALIDARG (0x80070057)`，NCRB 窗口不显示任何内容（看不见音乐条）。查微软文档确认 `SetContent` 只接受 `IDCompositionSurface` / `IDXGISwapChain1` / `CreateSurfaceFromHandle` 包装对象，**不接受裸 D3D11 纹理**。已改为 `CreateSurface` 路径。`attach` 每一步都加了 `[dcomp] xxx 失败` 日志，以后出错能直接看是哪一步。
+  - **踩坑 2**：改成每帧按当前尺寸 `CreateSurface` + `SetContent` 后，音乐条显示成一块浅灰（DWM 亚克力背景上无内容）。日志每帧 `Commit` 报 `DCOMPOSITION_ERROR_SURFACE_BEING_RENDERED`——歌词滚动使宽度每帧变，旧 surface 还在被 DWM 合成就被替换。**修复**：surface 容量固定为窗口最大可能尺寸（音乐条用 `LYRIC_MAX_W × scale`），content 生命周期内不替换；`present` 每帧整行清零后只写实际宽度，超出容量裁剪。`DcompLayer::attach(hwnd, cap_w, cap_h)` 的 cap 参数语义即最大尺寸，不再有 `resize`。
   - `CreateTargetForHwnd` 的 `topmost` 用 `true`（NCRB 窗口没有重定向位图，视觉树必须放最上层）。
 - [x] A3. 在 `main.rs` 加模块声明。
 - [x] A4. 试点窗口：**音乐条**（原计划是天气卡，但天气卡是挂 WorkerW 的 WS_CHILD 且只画字不画底板，DWM 系统背景对桌面子窗口不生效，改不了。音乐条是顶层 popup + 半透明底板 + 独立 hit-test，更合适）。窗口样式改 NCRB，接 DcompLayer，设 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`。
@@ -257,7 +258,7 @@ impl DcompLayer {
 | 日期 | 阶段 | 状态 |
 | --- | --- | --- |
 | 2026-12-04 | 准备 | 基线提交 `1ff3006`，备份分支 `backup/pre-modern-render`，main 待改造 |
-| 2026-12-04 | A | 首版实机失败：`SetContent` 传裸纹理 → E_INVALIDARG，音乐条不显示；已改 `CreateSurface` 路径，编译通过；**待用户重新实机验证 A5** |
+| 2026-12-04 | A | 实机两轮失败已修：① `SetContent` 传裸纹理 → E_INVALIDARG；② 每帧换 surface → SURFACE_BEING_RENDERED，白块。已改固定容量 surface；编译通过零警告；**待用户重新实机验证 A5** |
 | — | B | 未开始 |
 | — | C | 未开始 |
 | — | D | 未开始 |
