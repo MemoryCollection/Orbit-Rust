@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LuminaBar 设置 · 设计原型</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1200px 800px at 15% 0%, var(--bg-desktop-a), transparent 60%),
+                radial-gradient(1000px 700px at 100% 100%, var(--bg-desktop-b), transparent 55%),
+                var(--bg-desktop-c);
+    display: grid; place-items: center; padding: 32px;
+    transition: background var(--dur-slow) var(--ease-out);
+  }
+
+  .window {
+    width: min(1120px, 96vw); height: min(740px, 92vh);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface-window);
+    backdrop-filter: blur(28px) saturate(140%);
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-window);
+  }
+
+  .titlebar {
+    height: 52px; flex: none; display: flex; align-items: center;
+    padding: 0 var(--sp-4) 0 var(--sp-5);
+    border-bottom: 1px solid var(--border-subtle);
+    gap: var(--sp-3);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .2px; }
+  .brand-mark {
+    width: 22px; height: 22px; border-radius: 7px;
+    background: linear-gradient(135deg, var(--accent), #a06bff);
+    box-shadow: 0 2px 8px var(--accent-soft);
+  }
+  .brand small { color: var(--text-muted); font-weight: 400; font-size: 12px; }
+  .titlebar .spacer { flex: 1; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: var(--r-xs);
+    border: 1px solid transparent; background: transparent;
+    color: var(--text-secondary); cursor: pointer; font-size: 15px;
+    display: grid; place-items: center; transition: all var(--dur-fast);
+  }
+  .icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+  .main { flex: 1; display: flex; min-height: 0; }
+
+  .sidebar {
+    width: 208px; flex: none; padding: var(--sp-4) var(--sp-3);
+    border-right: 1px solid var(--border-subtle);
+    background: var(--surface-panel);
+    display: flex; flex-direction: column; gap: 3px;
+    overflow-y: auto;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 11px;
+    padding: 9px 12px; border-radius: var(--r-sm);
+    color: var(--text-secondary); cursor: pointer; font-size: 13.5px;
+    border: 1px solid transparent; transition: all var(--dur-fast);
+    user-select: none;
+  }
+  .nav-item .ic { width: 18px; text-align: center; font-size: 15px; opacity: .85; }
+  .nav-item:hover { background: var(--surface-hover); color: var(--text-primary); }
+  .nav-item.active {
+    background: var(--accent-soft); color: var(--accent-hover);
+    border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+    font-weight: 500;
+  }
+  [data-theme="light"] .nav-item.active { color: var(--accent); }
+  .sidebar .foot {
+    margin-top: auto; padding: 12px; border-top: 1px solid var(--border-subtle);
+    font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; gap: 8px;
+  }
+  .dot-update { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .content-head { padding: var(--sp-5) var(--sp-5) var(--sp-3); }
+  .content-head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+  .content-head p { margin: 5px 0 0; font-size: 12.5px; color: var(--text-muted); }
+  .scroll { flex: 1; overflow-y: auto; padding: 0 var(--sp-5) var(--sp-5); }
+
+  .card {
+    background: var(--surface-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-md);
+    margin-bottom: var(--sp-3);
+    overflow: hidden;
+  }
+  .card-title {
+    padding: 13px var(--sp-4); font-size: 12px; font-weight: 600;
+    color: var(--text-muted); letter-spacing: .5px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-hover);
+  }
+  .row {
+    display: flex; align-items: center; gap: var(--sp-4);
+    padding: 13px var(--sp-4); min-height: 54px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .row:last-child { border-bottom: 0; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label b { display: block; font-size: 13.5px; font-weight: 500; }
+  .row .label span { display: block; font-size: 11.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
+  .row .ctrl { flex: none; }
+
+  .switch {
+    width: 40px; height: 23px; border-radius: var(--r-pill);
+    background: var(--surface-active); border: 1px solid var(--border-field);
+    position: relative; cursor: pointer; transition: background var(--dur) var(--ease-out);
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 17px; height: 17px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+    transition: transform var(--dur) var(--ease-spring);
+  }
+  .switch.on { background: var(--accent); border-color: var(--accent); }
+  .switch.on::after { transform: translateX(17px); }
+
+  .seg { display: flex; gap: 3px; padding: 3px; background: var(--surface-field); border-radius: var(--r-sm); border: 1px solid var(--border-field); }
+  .seg button {
+    border: 0; background: transparent; color: var(--text-secondary);
+    padding: 5px 11px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: all var(--dur-fast);
+  }
+  .seg button.active { background: var(--surface-raised); color: var(--text-primary); box-shadow: 0 1px 4px rgba(0,0,0,.15); font-weight: 500; }
+
+  select, input[type=text], input[type=password] {
+    background: var(--surface-field); color: var(--text-primary);
+    border: 1px solid var(--border-field); border-radius: var(--r-xs);
+    padding: 7px 10px; font-size: 12.5px; outline: none; min-width: 140px;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+
+  input[type=range] { width: 150px; accent-color: var(--accent); cursor: pointer; }
+  .range-wrap { display: flex; align-items: center; gap: 10px; }
+  .range-val { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-secondary); width: 38px; text-align: right; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 10px; border-radius: var(--r-sm); font-size: 12px;
+    background: var(--surface-raised); border: 1px solid var(--border-subtle);
+    cursor: grab;
+  }
+  .chip .grip { color: var(--text-muted); font-size: 12px; }
+  .chip.on { border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+
+  .swatches { display: flex; gap: 7px; }
+  .sw { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; box-shadow: inset 0 0 0 1px var(--border-field); }
+  .sw.active { border-color: var(--accent); }
+
+  .clock-preview {
+    font-variant-numeric: tabular-nums; font-size: 19px; font-weight: 600;
+    letter-spacing: .3px; padding: 10px 16px; border-radius: var(--r-sm);
+    background: var(--surface-glass); border: 1px solid var(--border-subtle);
+  }
+  .clock-preview small { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 3px; }
+
+  .account {
+    display: flex; align-items: center; gap: 11px; padding: 10px var(--sp-4);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .avatar { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: #fff; }
+  .account .meta { flex: 1; }
+  .account .meta b { font-size: 13px; font-weight: 500; display: block; }
+  .account .meta span { font-size: 11.5px; color: var(--text-muted); }
+  .badge { font-size: 10.5px; padding: 2px 7px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-hover); }
+  [data-theme="light"] .badge { color: var(--accent); }
+  .badge.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+
+  .footbar {
+    flex: none; height: 60px; padding: 0 var(--sp-5);
+    border-top: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface-panel);
+  }
+  .footbar .hint { flex: 1; font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; gap: 7px; }
+  .btn {
+    padding: 8px 18px; border-radius: var(--r-xs); font-size: 12.5px; cursor: pointer;
+    border: 1px solid var(--border-field); background: var(--surface-raised); color: var(--text-primary);
+    transition: all var(--dur-fast);
+  }
+  .btn:hover { background: var(--surface-hover); }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent-hover); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px);
+    background: var(--surface-raised); border: 1px solid var(--border-strong);
+    padding: 10px 18px; border-radius: var(--r-sm); font-size: 12.5px;
+    box-shadow: var(--shadow-pop); opacity: 0; pointer-events: none;
+    transition: all var(--dur) var(--ease-out); z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .scroll::-webkit-scrollbar, .sidebar::-webkit-scrollbar { width: 8px; }
+  .scroll::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; }
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="window">
+  <div class="titlebar">
+    <div class="brand"><span class="brand-mark"></span> LuminaBar <small>设置</small></div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="themeBtn" title="切换深浅主题">☾</button>
+    <button class="icon-btn" title="最小化">─</button>
+    <button class="icon-btn" title="关闭">✕</button>
+  </div>
+
+  <div class="main">
+    <aside class="sidebar" id="nav"></aside>
+    <div class="content">
+      <div class="content-head">
+        <h1 id="groupTitle">常规</h1>
+        <p id="groupDesc">外观、系统行为与更新</p>
+      </div>
+      <div class="scroll" id="scroll"></div>
+    </div>
+  </div>
+
+  <div class="footbar">
+    <div class="hint"><span class="dot-update"></span> 改动未应用 · 点「应用」即时生效</div>
+    <button class="btn" id="resetBtn">还原</button>
+    <button class="btn primary" id="applyBtn">应用</button>
+  </div>
+</div>
+
+<div class="toast" id="toast">设置已应用</div>
+
+<script>
+/* ── 9 组配置 schema：控件由数据生成，而非写死页面 ── */
+const groups = [
+  { id:'general', name:'常规', icon:'⚙', desc:'外观、系统行为与更新', cards:[
+    { title:'外观', rows:[
+      { t:'seg', k:'theme', label:'配色主题', sub:'深色 / 浅色，即时生效', opts:['跟随系统','深色','浅色'], v:0 },
+      { t:'swatches', k:'accent', label:'强调色', sub:'影响选中态与高亮', opts:['#5b8cff','#a06bff','#46c98a','#f0b74a','#f0636e'], v:0 },
+      { t:'range', k:'opacity', label:'界面透明度', sub:'仅作用于底板，文字保持清晰', min:25, max:100, step:1, v:72, unit:'%' },
+      { t:'range', k:'radius', label:'圆角大小', sub:'胶囊与卡片统一取值', min:6, max:20, step:1, v:13, unit:'px' },
+      { t:'select', k:'font', label:'界面字体', sub:'内置 MiSans，缺字回退系统字体', opts:['MiSans（内置）','系统字体'], v:0 },
+    ]},
+    { title:'系统', rows:[
+      { t:'select', k:'autostart', label:'开机自启方式', sub:'三种通道任选其一', opts:['注册表 Run','启动文件夹','计划任务','关闭'], v:0 },
+      { t:'toggle', k:'guard', label:'退出守护', sub:'主程序被强杀后恢复任务栏并复活，最多 3 次', v:true },
+      { t:'toggle', k:'confirmExit', label:'退出确认', sub:'Ctrl+Alt+O 退出时弹二次确认', v:false },
+    ]},
+    { title:'右键菜单', rows:[
+      { t:'toggle', k:'desktopCtx', label:'接管桌面右键菜单', sub:'桌面空白处右键走 LuminaBar 菜单，保留「查看 / 排序 / 刷新 / 新建」', v:true },
+      { t:'toggle', k:'dockCtx', label:'Dock 右键菜单', sub:'任务图标与托盘图标分别给出不同菜单项', v:true },
+      { t:'text', k:'ctxCustom', label:'自定义项', sub:'逗号分隔，追加到桌面菜单底部', v:'打开任务管理器, 新建便签' },
+    ]},
+    { title:'更新', rows:[
+      { t:'static', label:'当前版本', sub:'v2.2.0 · 点左下角版本号检查更新' },
+    ]},
+  ]},
+
+  { id:'pill', name:'顶部胶囊', icon:'◓', desc:'形态、时钟格式、模块排序与音乐条', cards:[
+    { title:'形态', rows:[
+      { t:'seg', k:'pillStyle', label:'胶囊形态', sub:'浮动胶囊 / 吸顶刘海，切换即时生效', opts:['浮动胶囊','吸顶刘海'], v:0 },
+      { t:'toggle', k:'notchSensor', label:'传感器占位', sub:'刘海模式下保留摄像头 / 麦克风视觉点位', v:true },
+    ]},
+    { title:'时钟', rows:[
+      { t:'text', k:'timeFmt', label:'时间格式串', sub:'strftime 风格，如 %H:%M:%S', v:'%H:%M' },
+      { t:'text', k:'dateFmt', label:'日期格式串', sub:'如 %m月%d日 %a', v:'%m月%d日 %a' },
+      { t:'clockpreview', label:'实时预览', sub:'按当前格式渲染' },
+    ]},
+    { title:'模块摆放', rows:[
+      { t:'chips', k:'modules', label:'模块与排序', sub:'拖动排序，位置可选左 / 右 / 隐藏', items:[
+        {n:'日历待办',on:true,pos:'左'},{n:'天气',on:true,pos:'右'},{n:'邮件',on:true,pos:'左'},{n:'剪贴板',on:false,pos:'右'}
+      ]},
+      { t:'seg', k:'expandStyle', label:'展开形态', sub:'短内容内联，日历 / 邮件等复杂内容用锚定浮层', opts:['胶囊内嵌','锚定浮层','混合（推荐）'], v:2 },
+    ]},
+    { title:'音乐条', rows:[
+      { t:'seg', k:'musicPos', label:'位置', sub:'旋转封面 + 逐句歌词', opts:['隐藏','胶囊左','胶囊右','胶囊下方'], v:3 },
+      { t:'toggle', k:'autoLrc', label:'自动搜索歌词', sub:'联网搜网易云 LRC，换歌才请求', v:true },
+    ]},
+  ]},
+
+  { id:'notify', name:'通知', icon:'▢', desc:'横幅来源、时长与提示音', cards:[
+    { title:'通知来源', rows:[
+      { t:'toggle', k:'srcWechat', label:'微信消息', sub:'托盘闪烁 + UIA 未读双通道', v:true },
+      { t:'toggle', k:'srcMail', label:'邮件验证码', sub:'IMAP 实时收信并抽取验证码', v:true },
+      { t:'toggle', k:'srcFlash', label:'托盘闪烁', sub:'任意程序托盘图标闪烁时提示', v:true },
+      { t:'toggle', k:'srcClip', label:'剪贴板', sub:'复制验证码等敏感内容时提示', v:false },
+      { t:'toggle', k:'takeover', label:'接管系统通知', sub:'把 Windows Toast 转为 Orbit 横幅并撤掉原通知', v:false },
+    ]},
+    { title:'横幅', rows:[
+      { t:'range', k:'bannerSecs', label:'停留时长', sub:'鼠标悬停时暂停计时', min:3, max:15, step:1, v:6, unit:'秒' },
+      { t:'seg', k:'bannerSize', label:'横幅大小', sub:'可堆叠，最多 5 条', opts:['紧凑','标准','宽松'], v:1 },
+      { t:'toggle', k:'mergeTitle', label:'同标题合并', sub:'同一标题的新消息更新已有横幅而非堆叠', v:true },
+    ]},
+    { title:'提示音', rows:[
+      { t:'select', k:'soundWechat', label:'微信来源', opts:['一声','两声','三声','循环','静音'], v:0 },
+      { t:'select', k:'soundMail', label:'邮件来源', opts:['一声','两声','静音'], v:1 },
+    ]},
+  ]},
+
+  { id:'weather', name:'天气', icon:'☀', desc:'桌面天气卡与双数据源', cards:[
+    { title:'显示', rows:[
+      { t:'seg', k:'weatherMode', label:'桌面卡片', sub:'常驻右上角，鼠标穿透，不被 Win+D 收走', opts:['隐藏','浅色字','深色字','自适应壁纸'], v:3 },
+      { t:'range', k:'weatherScale', label:'字号倍率', sub:'卡片整体等比缩放', min:80, max:150, step:5, v:100, unit:'%' },
+    ]},
+    { title:'数据源', rows:[
+      { t:'seg', k:'weatherSrc', label:'服务', sub:'和风 JWT / Open-Meteo 双数据源', opts:['高德','Open-Meteo','和风天气'], v:2 },
+      { t:'text', k:'qweatherKey', label:'和风凭据', sub:'Ed25519 私钥只存 data/，公钥粘到和风控制台', v:'data/qweather-ed25519-private.pem' },
+      { t:'toggle', k:'regenerate', label:'重新生成密钥对', sub:'私钥丢失时重新生成并需重新上传公钥', v:false },
+    ]},
+  ]},
+
+  { id:'mail', name:'邮箱', icon:'✉', desc:'多账号管理与验证码抽取', cards:[
+    { title:'账号', rows:[
+      { t:'accounts', k:'accounts', label:'已配置账号', sub:'IMAP over TLS，已读状态双向同步', v:null },
+    ]},
+    { title:'收信', rows:[
+      { t:'range', k:'mailPoll', label:'轮询间隔', sub:'后台统一定时器，减少唤醒', min:30, max:300, step:30, v:60, unit:'秒' },
+      { t:'toggle', k:'codeExtract', label:'验证码抽取', sub:'识别验证码并弹出可一键复制的横幅', v:true },
+      { t:'toggle', k:'markRead', label:'已读回写', sub:'点开邮件后向服务端写回 \\Seen', v:true },
+    ]},
+    { title:'阅读窗格', rows:[
+      { t:'seg', k:'mailPane', label:'展开方式', sub:'点胶囊邮件模块时的形态', opts:['仅列表','列表 + 正文'], v:1 },
+      { t:'toggle', k:'mailFull', label:'正文内联显示', sub:'在胶囊浮层里显示完整正文，不跳客户端', v:true },
+      { t:'toggle', k:'mailCodeBox', label:'验证码高亮卡', sub:'自动抽取的验证码单独成块，一键复制且不进剪贴板历史', v:true },
+    ]},
+  ]},
+
+  { id:'clipboard', name:'剪贴板', icon:'⎘', desc:'历史记录与常驻文字', cards:[
+    { title:'历史', rows:[
+      { t:'seg', k:'clipMode', label:'显示位置', sub:'与天气、邮件同机制', opts:['隐藏','胶囊','左侧','右侧'], v:3 },
+      { t:'range', k:'clipKeep', label:'保留条数', sub:'只收文字，文件与图片自动过滤', min:10, max:200, step:10, v:50, unit:'条' },
+      { t:'toggle', k:'clipSensitive', label:'敏感内容过滤', sub:'跳过含密码 / 验证码字样的条目', v:true },
+    ]},
+    { title:'常驻文字', rows:[
+      { t:'text', k:'clipPinned', label:'置顶条目', sub:'固定显示在历史最上方', v:'常用地址：广东省深圳市南山区' },
+    ]},
+  ]},
+
+  { id:'calendar', name:'日历待办', icon:'▦', desc:'日历源、待办与胶囊浮层展示', cards:[
+    { title:'日历', rows:[
+      { t:'seg', k:'calSource', label:'日历来源', sub:'本地 / CalDAV / Google / Outlook', opts:['本地','CalDAV','Google','Outlook'], v:0 },
+      { t:'select', k:'calView', label:'默认视图', sub:'点时钟后展开的视图', opts:['月','周','日','日程'], v:0 },
+      { t:'range', k:'calSync', label:'同步间隔', sub:'并入后台统一定时器，减少唤醒', min:5, max:120, step:5, v:15, unit:'分' },
+      { t:'toggle', k:'calWeekStart', label:'周一为一周起点', sub:'与桌面原型一致', v:true },
+    ]},
+    { title:'待办', rows:[
+      { t:'seg', k:'todoSource', label:'待办来源', sub:'本地数据 / Microsoft To Do', opts:['本地','Microsoft To Do'], v:0 },
+      { t:'toggle', k:'todoQuick', label:'浮层内快速添加', sub:'回车即建，不弹独立窗口', v:true },
+      { t:'toggle', k:'todoRemind', label:'到期提醒', sub:'到点走通知横幅，按来源播提示音', v:true },
+      { t:'range', k:'todoLead', label:'提前提醒', sub:'0 表示准点提醒', min:0, max:60, step:5, v:10, unit:'分' },
+    ]},
+    { title:'展示', rows:[
+      { t:'seg', k:'calEntry', label:'胶囊入口', sub:'关闭后时钟只显示时间，不展开日历', opts:['点击时钟展开','仅悬浮预览','隐藏'], v:0 },
+      { t:'toggle', k:'calEventDot', label:'日期事件圆点', sub:'有日程的日期下方显示小圆点', v:true },
+      { t:'toggle', k:'calTodoCount', label:'待办计数', sub:'在「待办」旁显示未完成数量', v:true },
+    ]},
+  ]},
+
+  { id:'dock', name:'Dock', icon:'▤', desc:'四边停靠、波浪放大与托盘', cards:[
+    { title:'布局', rows:[
+      { t:'seg', k:'dockEdge', label:'停靠位置', sub:'下 / 上 / 左 / 右四边', opts:['下','上','左','右'], v:0 },
+      { t:'range', k:'iconSize', label:'图标大小', sub:'物理像素，随 DPI 换算', min:32, max:72, step:2, v:48, unit:'px' },
+      { t:'toggle', k:'wave', label:'波浪放大', sub:'高斯衰减，鼠标移过去先放大；冒出底板的半截也能点', v:true },
+      { t:'range', k:'waveScale', label:'放大峰值', sub:'相邻 2~3 格随之放大', min:100, max:200, step:5, v:150, unit:'%' },
+      { t:'toggle', k:'desktopBar', label:'返回桌面细条', sub:'最右端，点击发送 Win+D', v:true },
+    ]},
+    { title:'项目', rows:[
+      { t:'toggle', k:'showRunning', label:'运行中应用', sub:'按 exe 去重，与托盘图标不重复', v:true },
+      { t:'toggle', k:'showTray', label:'托盘图标', sub:'托管图标统一并入 Dock 右侧', v:true },
+      { t:'toggle', k:'avoid', label:'自动避让', sub:'长按 Ctrl 移入时缩成贴边细线', v:false },
+    ]},
+  ]},
+
+  { id:'startmenu', name:'开始菜单', icon:'▦', desc:'Win 键接管与快捷方式', cards:[
+    { title:'行为', rows:[
+      { t:'toggle', k:'winHook', label:'接管 Win 键', sub:'放行 Win+L/R/D 等系统组合，按 Win 弹出 / 收起', v:true },
+      { t:'seg', k:'startAlign', label:'展开位置', sub:'居中 / 贴左，跟随 Dock 停靠边', opts:['居中','左下'], v:0 },
+      { t:'range', k:'cols', label:'每行列数', sub:'应用网格', min:3, max:8, step:1, v:5, unit:'列' },
+      { t:'toggle', k:'startSearch', label:'搜索框', sub:'Win 键展开后可直接输入', v:true },
+    ]},
+    { title:'快捷方式', rows:[
+      { t:'shortcuts', k:'shortcuts', label:'自定义项', sub:'@admin: 前缀表示提权启动', v:null },
+    ]},
+  ]},
+
+  { id:'wechat', name:'微信', icon:'◉', desc:'双通道提醒与多开账号', cards:[
+    { title:'消息监控', rows:[
+      { t:'toggle', k:'wxCards', label:'微信消息卡片', sub:'UIA 读未读数与摘要，前台实例单独跳过', v:true },
+      { t:'toggle', k:'wxSnapshot', label:'多开账号快照', sub:'免扫码切换账号，凭据落 data/', v:true },
+      { t:'toggle', k:'wxHover', label:'托盘悬停未读预览', sub:'实验功能 · 默认关闭', v:false },
+      { t:'toggle', k:'wxJump', label:'横幅直达会话', sub:'实验功能 · 后台 PostMessage，不动真实鼠标 · 默认关闭', v:false },
+    ]},
+    { title:'实例热键', rows:[
+      { t:'text', k:'wxHotkeys', label:'热键绑定', sub:'按账号 ID 绑定，换启动顺序不串', v:'工作号=F1, 私人号=F2' },
+    ]},
+  ]},
+];
+
+/* ── 渲染引擎 ── */
+const nav = document.getElementById('nav');
+const scroll = document.getElementById('scroll');
+const title = document.getElementById('groupTitle');
+const desc = document.getElementById('groupDesc');
+let current = groups[0];
+
+function controlHTML(r) {
+  switch(r.t) {
+    case 'toggle':
+      return `<div class="switch ${r.v?'on':''}" data-k="${r.k}" onclick="this.classList.toggle('on')"></div>`;
+    case 'seg':
+      return `<div class="seg" data-k="${r.k}">${r.opts.map((o,i)=>`<button class="${i===r.v?'active':''}" onclick="segPick(this)">${o}</button>`).join('')}</div>`;
+    case 'range':
+      return `<div class="range-wrap"><input type="range" data-k="${r.k}" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.v}" oninput="this.nextElementSibling.textContent=this.value+'${r.unit}'"><span class="range-val">${r.v}${r.unit}</span></div>`;
+    case 'select':
+      return `<select data-k="${r.k}">${r.opts.map((o,i)=>`<option ${i===r.v?'selected':''}>${o}</option>`).join('')}</select>`;
+    case 'text':
+      return `<input type="text" data-k="${r.k}" value="${r.v}" style="min-width:220px">`;
+    case 'swatches':
+      return `<div class="swatches" data-k="${r.k}">${r.opts.map((c,i)=>`<div class="sw ${i===r.v?'active':''}" style="background:${c}" onclick="swPick(this)"></div>`).join('')}</div>`;
+    case 'chips':
+      return `<div class="chips" data-k="${r.k}">${r.items.map(it=>`<div class="chip ${it.on?'on':''}" draggable="true"><span class="grip">⠿</span>${it.n}<span style="color:var(--text-muted)">${it.pos}</span></div>`).join('')}</div>`;
+    case 'clockpreview':
+      return `<div class="clock-preview">20:15<small>11月20日 周五</small></div>`;
+    case 'accounts':
+      return `<div style="width:100%">
+        ${account('张','工作邮箱','zhang@company.com · IMAP','已连接','')}
+        ${account('L','生活邮箱','li@gmail.com · IMAP','授权码过期','warn')}
+        <div style="padding:10px 16px"><button class="btn" onclick="toast('演示原型：添加账号表单')">＋ 添加账号</button></div>
+      </div>`;
+    case 'shortcuts':
+      return `<div style="width:100%">
+        <div class="account"><div class="avatar" style="background:#2b2f3a">⌘</div><div class="meta"><b>任务管理器</b><span>C:\\Windows\\System32\\Taskmgr.exe</span></div><span class="badge">系统</span></div>
+        <div class="account"><div class="avatar" style="background:#5b8cff">终</div><div class="meta"><b>终端（提权）</b><span>@admin:wt.exe</span></div><span class="badge warn">提权</span></div>
+        <div style="padding:10px 16px"><button class="btn" onclick="toast('演示原型：添加快捷方式')">＋ 添加快捷方式</button></div>
+      </div>`;
+    case 'static':
+      return `<span style="color:var(--text-secondary);font-size:13px">${r.sub}</span>`;
+  }
+  return '';
+}
+function account(ch,name,sub,badge,cls){return `<div class="account"><div class="avatar" style="background:${badge==='已连接'?'#46c98a':'#f0b74a'}">${ch}</div><div class="meta"><b>${name}</b><span>${sub}</span></div><span class="badge ${cls}">${badge}</span></div>`;}
+
+function render(g) {
+  current = g;
+  title.textContent = g.name; desc.textContent = g.desc;
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.id===g.id));
+  scroll.innerHTML = g.cards.map(c=>`
+    <div class="card">
+      <div class="card-title">${c.title}</div>
+      ${c.rows.filter(r=>r.t!=='static'||r.label).map(r=>`
+        <div class="row">
+          <div class="label"><b>${r.label}</b>${r.sub?`<span>${r.sub}</span>`:''}</div>
+          <div class="ctrl">${controlHTML(r)}</div>
+        </div>`).join('')}
+    </div>`).join('');
+  scroll.scrollTop = 0;
+}
+
+nav.innerHTML = groups.map(g=>`<div class="nav-item" data-id="${g.id}"><span class="ic">${g.icon}</span>${g.name}</div>`).join('');
+nav.addEventListener('click', e=>{
+  const item = e.target.closest('.nav-item'); if(!item) return;
+  render(groups.find(g=>g.id===item.dataset.id));
+});
+
+function segPick(btn){ btn.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+function swPick(sw){ sw.parentElement.querySelectorAll('.sw').forEach(s=>s.classList.remove('active')); sw.classList.add('active'); }
+let toastTimer;
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1800); }
+document.getElementById('applyBtn').onclick = ()=>toast('设置已应用 · 已通知胶囊 / Dock / 天气卡即时重绘');
+document.getElementById('resetBtn').onclick = ()=>{ render(current); toast('已还原为上次应用的配置'); };
+
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.onclick = ()=>{
+  const light = document.body.dataset.theme==='light';
+  document.body.dataset.theme = light ? 'dark' : 'light';
+  themeBtn.textContent = light ? '☾' : '☀';
+};
+
+render(groups[0]);
+</script>
+</body>
+</html>

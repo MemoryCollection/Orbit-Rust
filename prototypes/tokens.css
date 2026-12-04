@@ -1,0 +1,102 @@
+/* Generated from design/tokens.json by gen-tokens. Do not edit by hand. */
+:root {
+  --accent: #5b8cff;
+  --accent-hover: #7aa2ff;
+  --accent-soft: rgba(91, 140, 255, 0.16);
+  --accent-text: #ffffff;
+  --danger: #f0636e;
+  --dur: 240ms;
+  --dur-fast: 140ms;
+  --dur-slow: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --font-num: "MiSans", "Segoe UI Variable", "Segoe UI", sans-serif;
+  --font-sans: "MiSans", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --fs-1: 10px;
+  --fs-10: 32px;
+  --fs-2: 11px;
+  --fs-3: 12px;
+  --fs-4: 13px;
+  --fs-5: 14px;
+  --fs-6: 16px;
+  --fs-7: 18px;
+  --fs-8: 20px;
+  --fs-9: 24px;
+  --notch-bg: #0c0f15;
+  --notch-border: rgba(255, 255, 255, 0.14);
+  --notch-panel: rgba(22, 26, 35, 0.94);
+  --notch-text: #f2f4f9;
+  --notch-text-2: #aeb6c8;
+  --notch-text-3: #798298;
+  --r-lg: 18px;
+  --r-md: 13px;
+  --r-pill: 999px;
+  --r-sm: 9px;
+  --r-xs: 6px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --success: #46c98a;
+  --warning: #f0b74a;
+  --bg-desktop-a: #1a2130;
+  --bg-desktop-b: #2a1f38;
+  --bg-desktop-c: #122033;
+  --border-field: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.14);
+  --shadow-dock: 0 10px 40px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.45);
+  --shadow-window: 0 24px 80px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --surface-active: rgba(255, 255, 255, 0.1);
+  --surface-field: rgba(16, 19, 26, 0.55);
+  --surface-glass: rgba(30, 35, 46, 0.68);
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --surface-panel: rgba(38, 43, 56, 0.72);
+  --surface-raised: rgba(52, 58, 74, 0.88);
+  --surface-window: rgba(28, 32, 42, 0.86);
+  --text-muted: #798298;
+  --text-on-accent: #ffffff;
+  --text-primary: #f2f4f9;
+  --text-secondary: #aeb6c8;
+}
+
+[data-theme="light"] {
+  --bg-desktop-a: #dfe9f5;
+  --bg-desktop-b: #eae2f2;
+  --bg-desktop-c: #d6e4f0;
+  --border-field: rgba(20, 30, 50, 0.14);
+  --border-strong: rgba(20, 30, 50, 0.16);
+  --border-subtle: rgba(20, 30, 50, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.7);
+  --shadow-dock: 0 10px 36px rgba(30, 45, 70, 0.18);
+  --shadow-pop: 0 12px 36px rgba(30, 45, 70, 0.16);
+  --shadow-window: 0 24px 70px rgba(30, 45, 70, 0.2), 0 2px 8px rgba(30, 45, 70, 0.08);
+  --surface-active: rgba(20, 30, 50, 0.09);
+  --surface-field: rgba(255, 255, 255, 0.8);
+  --surface-glass: rgba(248, 250, 253, 0.72);
+  --surface-hover: rgba(20, 30, 50, 0.05);
+  --surface-panel: rgba(255, 255, 255, 0.7);
+  --surface-raised: rgba(255, 255, 255, 0.94);
+  --surface-window: rgba(250, 251, 253, 0.9);
+  --text-muted: #7b8496;
+  --text-on-accent: #ffffff;
+  --text-primary: #1a2130;
+  --text-secondary: #4c5566;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select { font-family: inherit; }
+
+::selection { background: var(--accent-soft); }

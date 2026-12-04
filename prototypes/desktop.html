@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LuminaBar 桌面悬浮层 · 设计原型</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(900px 600px at 78% 12%, rgba(160,107,255,.25), transparent 60%),
+      radial-gradient(1100px 700px at 12% 88%, rgba(91,140,255,.22), transparent 55%),
+      linear-gradient(135deg, var(--bg-desktop-a), var(--bg-desktop-b) 55%, var(--bg-desktop-c));
+    transition: background var(--dur-slow) var(--ease-out);
+    user-select: none;
+  }
+  .hintbar {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px; z-index: 20;
+    padding: 7px 14px; border-radius: var(--r-pill);
+    background: var(--surface-glass); border: 1px solid var(--border-subtle);
+    backdrop-filter: blur(14px); font-size: 11.5px; color: var(--text-secondary);
+    box-shadow: var(--shadow-pop); white-space: nowrap;
+  }
+  .hintbar b { color: var(--text-primary); font-weight: 500; }
+  .hintbar button {
+    border: 1px solid var(--border-field); background: var(--surface-hover);
+    color: var(--text-primary); border-radius: var(--r-xs); padding: 4px 10px;
+    font-size: 11px; cursor: pointer;
+  }
+  .hintbar button:hover { background: var(--surface-active); }
+  body.notch-mode .hintbar { left: 20px; transform: none; }
+
+  /* ── 顶部胶囊 ── */
+  .pill {
+    position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 12px; z-index: 12;
+    padding: 8px 16px; border-radius: var(--r-pill);
+    background: var(--surface-glass); border: 1px solid var(--border-strong);
+    backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
+    box-shadow: var(--shadow-pop), inset 0 1px 0 var(--glass-highlight);
+    transition: top var(--dur) var(--ease-out), padding var(--dur) var(--ease-out),
+                border-color var(--dur) var(--ease-out), border-radius var(--dur) var(--ease-out),
+                background var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+    cursor: default;
+  }
+  .pill.open {
+    padding: 10px 20px; border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    box-shadow: var(--shadow-pop), 0 0 0 3px var(--accent-soft), inset 0 1px 0 var(--glass-highlight);
+  }
+  /* ── 吸顶刘海形态 ── */
+  .notch-sensor { display: none; }
+  body.notch-mode .pill {
+    top: 0; padding: 6px 18px 9px; border-top: 0;
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    background: var(--notch-bg); border-color: var(--notch-border);
+    box-shadow: 0 10px 30px rgba(0,0,0,.42), inset 0 -1px 0 rgba(255,255,255,.06);
+    color: var(--notch-text);
+    --text-primary: var(--notch-text);
+    --text-secondary: var(--notch-text-2);
+    --text-muted: var(--notch-text-3);
+    --border-strong: var(--notch-border);
+    --surface-hover: rgba(255,255,255,.08);
+    --surface-active: rgba(255,255,255,.12);
+  }
+  body.notch-mode .pill.open {
+    padding: 6px 20px 11px; border-color: var(--notch-border);
+    box-shadow: 0 10px 30px rgba(0,0,0,.42), 0 0 0 2px rgba(91,140,255,.22);
+  }
+  body.notch-mode .notch-sensor {
+    display: block; width: 6px; height: 6px; border-radius: 50%; margin-left: 6px;
+    background: #202734; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clock .time { font-size: 17px; font-weight: 600; letter-spacing: .3px; }
+  .clock .date { font-size: 11.5px; color: var(--text-secondary); margin-left: 8px; }
+  .divider { width: 1px; height: 20px; background: var(--border-strong); }
+  .mod {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 8px;
+    border-radius: var(--r-sm); border: 1px solid transparent; background: transparent;
+    color: var(--text-primary); font-family: inherit; cursor: pointer;
+    transition: background var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) var(--ease-spring);
+  }
+  .mod:hover { background: var(--surface-hover); transform: translateY(-1px); }
+  .mod.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+  .mod .gi { width: 16px; height: 16px; border-radius: 5px; display: grid; place-items: center; font-size: 9px; color: #fff; }
+  .gi-weather { background: linear-gradient(135deg,#f0b74a,#f8d06a); }
+  .gi-mail { background: linear-gradient(135deg,#5b8cff,#7aa2ff); }
+  .gi-clip { background: linear-gradient(135deg,#a06bff,#c08cff); }
+  .gi-cal { background: linear-gradient(135deg,#46c98a,#7ddba8); }
+  .badge-num { font-variant-numeric: tabular-nums; font-weight: 500; }
+  .caret { font-size: 8px; color: var(--text-muted); transition: transform var(--dur-fast); }
+  .mod.active .caret { transform: rotate(180deg); }
+
+  /* ── 胶囊展开面板 ── */
+  .popover {
+    position: absolute; top: 66px; left: 50%; transform: translateX(-50%);
+    z-index: 11; border-radius: var(--r-sm) var(--r-sm) var(--r-md) var(--r-md);
+    background: var(--surface-window); border: 1px solid var(--border-strong);
+    backdrop-filter: blur(28px) saturate(140%); -webkit-backdrop-filter: blur(28px) saturate(140%);
+    box-shadow: var(--shadow-window), inset 0 1px 0 var(--glass-highlight);
+    transform-origin: top center;
+    animation: popIn var(--dur) var(--ease-spring);
+  }
+  /* 与胶囊同材质的「颈部」，让独立浮层看起来是胶囊向下长出来的 */
+  .popover::before {
+    content: ""; position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+    width: 150px; height: 13px; background: var(--surface-window);
+    border-left: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle);
+  }
+  .popover[hidden] { display: none; }
+  body.notch-mode .popover {
+    top: 40px; border-radius: 0 0 var(--r-md) var(--r-md);
+    background: var(--notch-panel); border-color: var(--notch-border);
+    color: var(--notch-text);
+    --text-primary: var(--notch-text);
+    --text-secondary: var(--notch-text-2);
+    --text-muted: var(--notch-text-3);
+    --surface-field: rgba(12,15,21,.62);
+    --surface-raised: rgba(45,52,67,.9);
+    --surface-hover: rgba(255,255,255,.06);
+    --surface-active: rgba(255,255,255,.1);
+    --border-subtle: rgba(255,255,255,.08);
+    --border-strong: var(--notch-border);
+    --border-field: rgba(255,255,255,.14);
+    --accent-hover: #7aa2ff;
+  }
+  body.notch-mode .popover::before { background: var(--notch-bg); border-color: var(--notch-border); }
+  body.notch-mode .pop-head { background: var(--notch-bg); border-radius: 0; border-bottom-color: var(--notch-border); }
+  @keyframes popIn { from { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(.94); } }
+  .pop-head {
+    display: flex; align-items: center; gap: 10px; padding: 12px 15px;
+    border-bottom: 1px solid var(--border-subtle); background: var(--surface-hover);
+    border-radius: var(--r-sm) var(--r-sm) 0 0;
+  }
+  .pop-head b { font-size: 13px; font-weight: 600; }
+  .pop-head span { font-size: 11px; color: var(--text-muted); flex: 1; }
+  .pop-close {
+    border: 0; background: transparent; color: var(--text-muted);
+    cursor: pointer; font-size: 13px; padding: 2px 5px; border-radius: var(--r-xs);
+  }
+  .pop-close:hover { background: var(--surface-active); color: var(--text-primary); }
+  .cal-pop { width: 490px; }
+  .weather-pop { width: 310px; }
+  .clip-pop { width: 320px; }
+  .mail-pop { width: 600px; }
+
+  /* 日历 + 待办 */
+  .cal-layout { display: grid; grid-template-columns: 1fr 172px; }
+  .cal-left { padding: 13px 15px 15px; border-right: 1px solid var(--border-subtle); }
+  .cal-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }
+  .cal-nav b { font-size: 12.5px; font-weight: 600; flex: 1; font-variant-numeric: tabular-nums; }
+  .cal-nav button {
+    border: 1px solid var(--border-field); background: var(--surface-field);
+    color: var(--text-secondary); border-radius: var(--r-xs);
+    font-size: 11px; padding: 3px 8px; cursor: pointer;
+  }
+  .cal-nav button:hover { background: var(--surface-hover); color: var(--text-primary); }
+  .cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-week span { text-align: center; font-size: 10px; color: var(--text-muted); padding-bottom: 5px; }
+  .cal-cell {
+    height: 32px; border-radius: var(--r-xs); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px; font-size: 11.5px;
+    font-variant-numeric: tabular-nums; color: var(--text-secondary); cursor: pointer;
+    position: relative; transition: background var(--dur-fast);
+  }
+  .cal-cell:hover { background: var(--surface-hover); }
+  .cal.cell-other { color: var(--text-muted); opacity: .5; }
+  .cal-cell.today { background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; }
+  [data-theme="light"] .cal-cell.today { color: var(--accent); }
+  .cal-cell.selected { outline: 1px solid var(--accent); }
+  .cal-cell .evt { width: 3px; height: 3px; border-radius: 50%; background: var(--warning); }
+  .todo-side { padding: 13px 12px; display: flex; flex-direction: column; min-height: 270px; }
+  .todo-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .todo-head b { font-size: 12.5px; }
+  .todo-head span { font-size: 10.5px; color: var(--text-muted); }
+  .todo-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; max-height: 210px; scrollbar-gutter: stable; }
+  /* 浮层内的细滚动条：默认几乎不可见，悬停才显现 */
+  .todo-list, .mail-list, .mail-read { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  .todo-list::-webkit-scrollbar, .mail-list::-webkit-scrollbar, .mail-read::-webkit-scrollbar { width: 5px; height: 5px; }
+  .todo-list::-webkit-scrollbar-track, .mail-list::-webkit-scrollbar-track, .mail-read::-webkit-scrollbar-track { background: transparent; }
+  .todo-list::-webkit-scrollbar-thumb, .mail-list::-webkit-scrollbar-thumb, .mail-read::-webkit-scrollbar-thumb {
+    background: var(--border-strong); border-radius: 5px; border: 1px solid transparent; background-clip: padding-box;
+  }
+  .todo-list:hover::-webkit-scrollbar-thumb, .mail-list:hover::-webkit-scrollbar-thumb, .mail-read:hover::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); background-clip: padding-box;
+  }
+  .todo-list::-webkit-scrollbar-thumb:hover, .mail-list::-webkit-scrollbar-thumb:hover, .mail-read::-webkit-scrollbar-thumb:hover {
+    background: var(--accent); background-clip: padding-box;
+  }
+  .todo {
+    display: flex; align-items: flex-start; gap: 7px; font-size: 11.5px; line-height: 1.45;
+    padding: 7px 8px; border-radius: var(--r-xs); background: var(--surface-field);
+    border: 1px solid var(--border-subtle);
+  }
+  .todo-check {
+    width: 13px; height: 13px; border-radius: 4px; border: 1px solid var(--border-strong);
+    flex: none; cursor: pointer; display: grid; place-items: center;
+    font-size: 9px; color: transparent; margin-top: 1px;
+  }
+  .todo.done .todo-check { background: var(--success); border-color: var(--success); color: #fff; }
+  .todo.done .todo-text { color: var(--text-muted); text-decoration: line-through; }
+  .todo-text { flex: 1; }
+  .todo-text small { display: block; color: var(--text-muted); font-size: 10px; margin-top: 2px; }
+  .todo-add {
+    margin-top: 9px; width: 100%; background: var(--surface-field); color: var(--text-primary);
+    border: 1px solid var(--border-field); border-radius: var(--r-xs);
+    padding: 6px 8px; font-size: 11px; outline: none; user-select: text;
+  }
+  .todo-add:focus { border-color: var(--accent); }
+
+  /* 邮件列表 + 正文 */
+  .mail-layout { display: grid; grid-template-columns: 208px 1fr; height: 320px; }
+  .mail-list { border-right: 1px solid var(--border-subtle); overflow-y: auto; }
+  .mail-item {
+    padding: 11px 13px; border-bottom: 1px solid var(--border-subtle); cursor: pointer;
+    transition: background var(--dur-fast);
+  }
+  .mail-item:hover { background: var(--surface-hover); }
+  .mail-item.active { background: var(--accent-soft); }
+  .mail-item .row1 { display: flex; align-items: center; gap: 6px; }
+  .mail-item .row1 b { font-size: 12px; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-item .row1 time { font-size: 10px; color: var(--text-muted); }
+  .mail-item p { margin: 5px 0 0; font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mail-item .tag { font-size: 9.5px; padding: 1px 5px; border-radius: var(--r-xs); background: var(--surface-active); color: var(--text-secondary); }
+  .mail-item .tag.code { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+  .mail-read { padding: 17px 19px; overflow-y: auto; user-select: text; }
+  .mail-read h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+  .mail-read .meta { font-size: 11px; color: var(--text-muted); padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+  .mail-read .body { font-size: 12.5px; line-height: 1.85; color: var(--text-secondary); margin-top: 14px; }
+  .mail-read .body p { margin: 0 0 10px; }
+  .code-box {
+    display: flex; align-items: center; gap: 12px; margin-top: 14px;
+    padding: 12px 14px; border-radius: var(--r-sm);
+    background: var(--surface-field); border: 1px dashed color-mix(in srgb, var(--warning) 45%, transparent);
+  }
+  .code-box .num { font-size: 22px; font-weight: 600; letter-spacing: 3px; color: var(--warning); font-variant-numeric: tabular-nums; }
+  .code-box .info { flex: 1; font-size: 10.5px; color: var(--text-muted); }
+  .copy-btn {
+    border: 1px solid var(--border-field); background: var(--surface-raised); color: var(--text-primary);
+    border-radius: var(--r-xs); padding: 6px 11px; font-size: 11px; cursor: pointer;
+  }
+  .copy-btn:hover { background: var(--surface-hover); }
+  .mail-actions { display: flex; gap: 8px; margin-top: 15px; }
+  .mail-actions .btn-s {
+    border: 1px solid var(--border-field); background: var(--surface-hover); color: var(--text-secondary);
+    border-radius: var(--r-xs); padding: 6px 11px; font-size: 11px; cursor: pointer;
+  }
+  .mail-actions .btn-s:hover { color: var(--text-primary); }
+
+  /* 天气 / 剪贴板面板 */
+  .hour-row { display: flex; align-items: center; gap: 11px; padding: 9px 15px; border-bottom: 1px solid var(--border-subtle); font-size: 11.5px; }
+  .hour-row:last-child { border-bottom: 0; }
+  .hour-row .h { width: 34px; color: var(--text-muted); }
+  .hour-row .ic { width: 20px; text-align: center; }
+  .hour-row .bar { flex: 1; height: 4px; border-radius: 4px; background: var(--surface-active); overflow: hidden; }
+  .hour-row .bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--warning)); }
+  .hour-row .t { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+  .clip-row {
+    display: flex; align-items: center; gap: 7px; padding: 9px 12px;
+    border-bottom: 1px solid var(--border-subtle); font-size: 11.5px; cursor: pointer;
+  }
+  .clip-row:last-child { border-bottom: 0; }
+  .clip-row:hover { background: var(--surface-hover); }
+  .clip-row .idx { width: 12px; height: 12px; border-radius: 4px; background: var(--surface-active); color: var(--text-muted); display: grid; place-items: center; font-size: 8px; flex: none; }
+  .clip-row span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clip-row small { color: var(--text-muted); font-size: 10px; }
+  .clip-row.pinned span { color: var(--accent-hover); }
+
+  /* ── 音乐条（胶囊下方） ── */
+  .musicbar {
+    position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 12px; z-index: 3;
+    padding: 8px 16px 8px 9px; border-radius: var(--r-pill);
+    background: var(--surface-glass); border: 1px solid var(--border-subtle);
+    backdrop-filter: blur(20px); box-shadow: var(--shadow-pop);
+    transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+  }
+  body.popover-open .musicbar { opacity: 0; transform: translateX(-50%) translateY(-8px); pointer-events: none; }
+  .cover {
+    width: 38px; height: 38px; border-radius: 50%; flex: none;
+    background: conic-gradient(from 0deg, #5b8cff, #a06bff, #f0636e, #f0b74a, #5b8cff);
+    display: grid; place-items: center; position: relative;
+    animation: spin 9s linear infinite; box-shadow: inset 0 0 0 5px var(--surface-window);
+  }
+  .cover::after { content: "▶"; width: 14px; height: 14px; border-radius: 50%; background: var(--surface-raised); color: var(--text-primary); display: grid; place-items: center; font-size: 7px; animation: spin 9s linear infinite reverse; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .lyric { min-width: 150px; }
+  .lyric .cur { font-size: 12.5px; font-weight: 500; }
+  .lyric .next { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+
+  /* ── 桌面天气卡 ── */
+  .weather {
+    position: absolute; top: 22px; right: 24px; z-index: 2;
+    width: 190px; padding: 16px 18px; border-radius: var(--r-md);
+    background: var(--surface-glass); border: 1px solid var(--border-subtle);
+    backdrop-filter: blur(18px); box-shadow: var(--shadow-pop);
+    pointer-events: none;
+  }
+  .weather .top { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); }
+  .weather .main { display: flex; align-items: center; gap: 12px; margin: 10px 0 8px; }
+  .weather .temp { font-size: 34px; font-weight: 600; letter-spacing: -1px; line-height: 1; }
+  .weather .cond { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+  .weather .glyph { font-size: 30px; }
+  .weather .foot { font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 9px; }
+
+  /* ── 通知横幅 ── */
+  .banners {
+    position: absolute; right: 24px; bottom: 118px; z-index: 4;
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+  }
+  .banner {
+    width: 282px; display: flex; gap: 11px; padding: 13px 14px;
+    border-radius: var(--r-md); background: var(--surface-raised);
+    border: 1px solid var(--border-strong); backdrop-filter: blur(20px);
+    box-shadow: var(--shadow-pop); cursor: pointer;
+    animation: slideIn var(--dur) var(--ease-out);
+    transition: transform var(--dur-fast), opacity var(--dur-fast);
+  }
+  .banner:hover { transform: translateX(-4px); }
+  .banner.dismiss { transform: translateX(120%); opacity: 0; }
+  @keyframes slideIn { from { transform: translateX(60px); opacity: 0; } }
+  .banner .bIco { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; font-size: 15px; }
+  .banner .bBody { flex: 1; min-width: 0; }
+  .banner .bBody b { font-size: 12.5px; font-weight: 600; display: block; }
+  .banner .bBody p { font-size: 11.5px; color: var(--text-secondary); margin: 4px 0 0; line-height: 1.5; }
+  .banner .bTime { font-size: 10px; color: var(--text-muted); margin-top: 6px; }
+  .banner .bClose { color: var(--text-muted); font-size: 13px; padding: 0 2px; }
+
+  /* ── Dock ── */
+  .dock-wrap {
+    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+    z-index: 4; padding-top: 40px;
+  }
+  .dock {
+    display: flex; align-items: flex-end; gap: 6px;
+    padding: 9px 11px; border-radius: var(--r-lg);
+    background: var(--surface-glass); border: 1px solid var(--border-strong);
+    backdrop-filter: blur(26px) saturate(150%); -webkit-backdrop-filter: blur(26px) saturate(150%);
+    box-shadow: var(--shadow-dock), inset 0 1px 0 var(--glass-highlight);
+    position: relative;
+  }
+  .dock-item {
+    width: 46px; height: 46px; border-radius: 13px; flex: none;
+    display: grid; place-items: center; font-size: 20px; font-weight: 600; color: #fff;
+    will-change: width, height;
+    cursor: pointer; position: relative;
+    box-shadow: 0 3px 10px rgba(0,0,0,.25);
+  }
+  .dock.restoring .dock-item {
+    transition: width var(--dur) var(--ease-out), height var(--dur) var(--ease-out),
+                font-size var(--dur) var(--ease-out), border-radius var(--dur) var(--ease-out);
+  }
+  .dock-item[data-tip]:hover::after {
+    content: attr(data-tip); position: absolute; bottom: calc(100% + 42px); left: 50%;
+    transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+    background: var(--surface-raised); color: var(--text-primary);
+    border: 1px solid var(--border-subtle); border-radius: var(--r-xs);
+    padding: 5px 9px; font-size: 11px; font-weight: 400; box-shadow: var(--shadow-pop);
+  }
+  .dock .sep { width: 1px; align-self: stretch; margin: 4px 3px; background: var(--border-strong); }
+  /* 托盘图标用 .dock-item.tray-item：尺寸与字号统一继承 .dock-item，仅内联配色区分 */
+  .desktop-bar {
+    width: 8px; height: 46px; border-radius: 5px; align-self: center;
+    background: var(--surface-active); margin-left: 5px; cursor: pointer;
+    transition: background var(--dur-fast);
+  }
+  .desktop-bar:hover { background: var(--accent); }
+
+  .legend {
+    position: absolute; left: 24px; bottom: 22px; z-index: 2;
+    font-size: 11px; color: var(--text-muted); line-height: 1.8;
+    background: var(--surface-glass); border: 1px solid var(--border-subtle);
+    border-radius: var(--r-sm); padding: 10px 14px; backdrop-filter: blur(12px);
+  }
+  .legend b { color: var(--text-secondary); font-weight: 500; }
+
+  .mini-toast {
+    position: absolute; left: 50%; bottom: 110px; transform: translate(-50%, 12px);
+    z-index: 30; padding: 8px 14px; border-radius: var(--r-sm);
+    background: var(--surface-raised); border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-pop); font-size: 11.5px; color: var(--text-primary);
+    opacity: 0; pointer-events: none; transition: all var(--dur) var(--ease-out);
+  }
+  .mini-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ── 开始菜单 ── */
+  .startmenu {
+    position: absolute; left: 50%; bottom: 96px;
+    width: min(640px, 92vw); height: 478px; z-index: 25;
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: var(--r-lg); background: var(--surface-window);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(30px) saturate(140%); -webkit-backdrop-filter: blur(30px) saturate(140%);
+    box-shadow: var(--shadow-window);
+    opacity: 0; pointer-events: none;
+    transform: translateX(-50%) translateY(16px) scale(.97);
+    transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-spring);
+  }
+  .startmenu.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0) scale(1); }
+  .sm-head { display: flex; gap: 10px; padding: 18px 20px 12px; }
+  .sm-search {
+    flex: 1; border: 1px solid var(--border-field); background: var(--surface-field);
+    border-radius: var(--r-pill); padding: 9px 15px; font-size: 12px; color: var(--text-muted);
+    display: flex; align-items: center; gap: 9px;
+  }
+  .sm-user {
+    width: 34px; height: 34px; border-radius: 50%; flex: none;
+    background: linear-gradient(135deg, var(--accent), #a06bff);
+    display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 600;
+  }
+  .sm-section { padding: 6px 20px 8px; font-size: 11px; color: var(--text-muted); letter-spacing: .4px; }
+  .sm-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 0 20px 12px; }
+  .sm-app {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 9px 3px; border-radius: var(--r-sm); cursor: pointer;
+    transition: background var(--dur-fast);
+  }
+  .sm-app:hover { background: var(--surface-hover); }
+  .sm-app .ico {
+    width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    font-size: 16px; font-weight: 600; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.2);
+  }
+  .sm-app span { font-size: 10.5px; color: var(--text-secondary); white-space: nowrap; }
+  .sm-foot {
+    margin-top: auto; display: flex; align-items: center; gap: 12px;
+    padding: 12px 20px; border-top: 1px solid var(--border-subtle);
+    background: var(--surface-hover); font-size: 11px; color: var(--text-muted);
+  }
+  .sm-foot .power {
+    margin-left: auto; border: 1px solid var(--border-field); background: var(--surface-raised);
+    color: var(--text-primary); border-radius: var(--r-xs); padding: 6px 11px;
+    font-size: 11px; cursor: pointer;
+  }
+  .sm-foot .power:hover { background: var(--surface-active); }
+
+  /* ── 右键菜单 ── */
+  .ctx-menu {
+    position: absolute; z-index: 40; min-width: 198px; padding: 6px;
+    border-radius: var(--r-sm); background: var(--surface-window);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%);
+    box-shadow: var(--shadow-window); animation: ctxIn 130ms var(--ease-out);
+  }
+  .ctx-menu[hidden] { display: none; }
+  @keyframes ctxIn { from { opacity: 0; transform: translateY(-5px) scale(.98); } }
+  .ctx-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border-radius: var(--r-xs); font-size: 12px; color: var(--text-primary);
+    cursor: pointer; position: relative; white-space: nowrap;
+  }
+  .ctx-item:hover { background: var(--accent); color: var(--accent-text); }
+  .ctx-item .ci { width: 15px; text-align: center; font-size: 12px; opacity: .85; }
+  .ctx-item .key { margin-left: auto; font-size: 10px; color: var(--text-muted); }
+  .ctx-item:hover .key { color: rgba(255,255,255,.75); }
+  .ctx-sep { height: 1px; background: var(--border-subtle); margin: 5px 6px; }
+  .submenu {
+    display: none; position: absolute; left: calc(100% - 5px); top: -6px;
+    min-width: 150px; padding: 6px; border-radius: var(--r-sm);
+    background: var(--surface-window); border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-window);
+  }
+  .ctx-item.has-sub:hover > .submenu { display: block; }
+  .submenu .ctx-item { color: var(--text-primary); }
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="hintbar">
+  <b>LuminaBar 桌面原型</b>
+  <span>点胶囊展开 · 右键 Dock / 桌面 · Win 开始菜单 · 刘海模式</span>
+  <button id="notchBtn">刘海模式</button>
+  <button id="themeBtn">切换浅色</button>
+</div>
+
+<div class="pill" id="pill">
+  <button class="mod" data-panel="calendar" title="日历与待办">
+    <span class="clock"><span class="time" id="clockTime">20:15</span><span class="date" id="clockDate">11月20日 周五</span></span>
+    <span class="caret">▾</span>
+  </button>
+  <div class="divider"></div>
+  <button class="mod" data-panel="weather"><span class="gi gi-weather">☀</span> 18° <span class="caret">▾</span></button>
+  <button class="mod" data-panel="mail"><span class="gi gi-mail">✉</span> <span class="badge-num" id="mailBadge">3</span> <span class="caret">▾</span></button>
+  <button class="mod" data-panel="clipboard"><span class="gi gi-clip">⎘</span> <span class="badge-num">6</span> <span class="caret">▾</span></button>
+  <span class="notch-sensor" title="传感器占位"></span>
+</div>
+
+<!-- 胶囊展开：日历 + 待办 -->
+<div class="popover cal-pop" id="panel-calendar" hidden>
+  <div class="pop-head"><b>日历与待办</b><span>点日期查看当日安排 · 待办可直接勾选</span><button class="pop-close" onclick="closePanel()">✕</button></div>
+  <div class="cal-layout">
+    <div class="cal-left">
+      <div class="cal-nav">
+        <button id="calPrev">‹</button><b id="calTitle">2026年12月</b><button id="calNext">›</button><button id="calToday">今天</button>
+      </div>
+      <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+    <div class="todo-side">
+      <div class="todo-head"><b>待办</b><span id="todoCount"></span></div>
+      <div class="todo-list" id="todoList"></div>
+      <input class="todo-add" id="todoInput" placeholder="＋ 添加待办，回车确认" maxlength="40">
+    </div>
+  </div>
+</div>
+
+<!-- 胶囊展开：逐时天气 -->
+<div class="popover weather-pop" id="panel-weather" hidden>
+  <div class="pop-head"><b>天气详情</b><span>和风 / Open-Meteo</span><button class="pop-close" onclick="closePanel()">✕</button></div>
+  <div id="hourList"></div>
+</div>
+
+<!-- 胶囊展开：邮件列表 + 正文 -->
+<div class="popover mail-pop" id="panel-mail" hidden>
+  <div class="pop-head"><b>邮箱</b><span>2 个账号 · 3 封未读 · 验证码自动抽取</span><button class="pop-close" onclick="closePanel()">✕</button></div>
+  <div class="mail-layout">
+    <div class="mail-list" id="mailList"></div>
+    <div class="mail-read" id="mailRead"></div>
+  </div>
+</div>
+
+<!-- 胶囊展开：剪贴板历史 -->
+<div class="popover clip-pop" id="panel-clipboard" hidden>
+  <div class="pop-head"><b>剪贴板历史</b><span>点击条目复制</span><button class="pop-close" onclick="closePanel()">✕</button></div>
+  <div id="clipList"></div>
+</div>
+
+<div class="musicbar">
+  <div class="cover"></div>
+  <div class="lyric">
+    <div class="cur">夜色温柔得像一句晚安</div>
+    <div class="next">把城市的光都调暗</div>
+  </div>
+</div>
+
+<div class="weather">
+  <div class="top"><span>当地天气</span><span>深圳 · 南山区</span></div>
+  <div class="main">
+    <div><div class="temp">18°</div><div class="cond">多云 · 体感 16°C</div></div>
+    <div class="glyph">⛅</div>
+  </div>
+  <div class="foot">湿度 62% · 东南风 2 级 · Open-Meteo</div>
+</div>
+
+<div class="banners" id="banners">
+  <div class="banner" onclick="dismiss(this)">
+    <div class="bIco" style="background:linear-gradient(135deg,#5b8cff,#7aa2ff)">✉</div>
+    <div class="bBody"><b>邮箱验证码</b><p>您的验证码是 <b style="color:var(--accent-hover)">482913</b>，10 分钟内有效。</p><div class="bTime">刚刚 · 点击跳转到邮箱</div></div>
+    <span class="bClose">✕</span>
+  </div>
+  <div class="banner" onclick="dismiss(this)">
+    <div class="bIco" style="background:linear-gradient(135deg,#46c98a,#7ddba8)">◉</div>
+    <div class="bBody"><b>微信 · 工作群</b><p>李工：明天上午的方案评审改到 10 点，会议室 B2。</p><div class="bTime">2 分钟前 · 点击直达会话</div></div>
+    <span class="bClose">✕</span>
+  </div>
+</div>
+
+<div class="dock-wrap">
+  <div class="dock" id="dock">
+    <div class="dock-item" data-tip="开始菜单（Win）" onclick="openStart(event)" style="background:linear-gradient(135deg,#5b8cff,#a06bff)">⊞</div>
+    <div class="dock-item" data-tip="资源管理器" style="background:linear-gradient(135deg,#f0b74a,#f8d06a)">▤</div>
+    <div class="dock-item" data-tip="终端（提权）" style="background:linear-gradient(135deg,#2b2f3a,#454b5c)">_</div>
+    <div class="dock-item" data-tip="浏览器" style="background:linear-gradient(135deg,#5b8cff,#a06bff)">◉</div>
+    <div class="dock-item" data-tip="微信" style="background:linear-gradient(135deg,#46c98a,#2fa96b)">微</div>
+    <div class="dock-item" data-tip="网易云音乐" style="background:linear-gradient(135deg,#f0636e,#ff8a94)">♪</div>
+    <div class="sep"></div>
+    <div class="dock-item tray-item" data-tip="音量" style="background:var(--surface-active);color:var(--text-secondary)">◖</div>
+    <div class="dock-item tray-item" data-tip="网络" style="background:var(--surface-active);color:var(--text-secondary)">≋</div>
+    <div class="dock-item tray-item" data-tip="输入法" style="background:var(--surface-active);color:var(--text-secondary)">拼</div>
+    <div class="desktop-bar" data-tip="返回桌面" onclick="location.reload()"></div>
+  </div>
+</div>
+
+<div class="legend">
+  <b>波浪放大：</b>改真实槽位宽高，图标互相推开不压盖，Dock 整体变大<br>
+  <b>距离基准：</b>用静止槽位中心算，避免放大时抖动<br>
+  <b>离开恢复：</b>平滑回落到 46px · 托盘与任务图标同尺寸
+</div>
+
+<div class="startmenu" id="startmenu" onclick="event.stopPropagation()">
+  <div class="sm-head">
+    <div class="sm-search">⌕　搜索应用、设置和文件</div>
+    <div class="sm-user">WU</div>
+  </div>
+  <div class="sm-section">已固定</div>
+  <div class="sm-grid">
+    <div class="sm-app" onclick="showToast('正在打开：浏览器')"><div class="ico" style="background:linear-gradient(135deg,#5b8cff,#a06bff)">◉</div><span>浏览器</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：资源管理器')"><div class="ico" style="background:linear-gradient(135deg,#f0b74a,#f8d06a)">▤</div><span>资源管理器</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：终端')"><div class="ico" style="background:linear-gradient(135deg,#2b2f3a,#454b5c)">_</div><span>终端</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：微信')"><div class="ico" style="background:linear-gradient(135deg,#46c98a,#2fa96b)">微</div><span>微信</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：设置')"><div class="ico" style="background:linear-gradient(135deg,#798298,#aeb6c8)">⚙</div><span>设置</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：邮件')"><div class="ico" style="background:linear-gradient(135deg,#5b8cff,#7aa2ff)">✉</div><span>邮件</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：网易云音乐')"><div class="ico" style="background:linear-gradient(135deg,#f0636e,#ff8a94)">♪</div><span>音乐</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：日历')"><div class="ico" style="background:linear-gradient(135deg,#a06bff,#c08cff)">▦</div><span>日历待办</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：截图工具')"><div class="ico" style="background:linear-gradient(135deg,#4aa8c9,#7fd0e8)">✂</div><span>截图</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：任务管理器')"><div class="ico" style="background:linear-gradient(135deg,#2b2f3a,#5b6478)">▥</div><span>任务管理器</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：相册')"><div class="ico" style="background:linear-gradient(135deg,#f0b74a,#f0636e)">▧</div><span>相册</span></div>
+    <div class="sm-app" onclick="showToast('正在打开：所有应用')"><div class="ico" style="background:var(--surface-active);color:var(--text-secondary)">⋯</div><span>所有应用</span></div>
+  </div>
+  <div class="sm-section">建议</div>
+  <div class="sm-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="sm-app" onclick="showToast('已打开：方案评审.md')"><div class="ico" style="background:linear-gradient(135deg,#5b8cff,#7aa2ff)">▤</div><span>方案评审.md</span></div>
+    <div class="sm-app" onclick="showToast('已打开：设计原型.html')"><div class="ico" style="background:linear-gradient(135deg,#a06bff,#c08cff)">⌘</div><span>设计原型.html</span></div>
+    <div class="sm-app" onclick="showToast('已打开：周报.xlsx')"><div class="ico" style="background:linear-gradient(135deg,#46c98a,#7ddba8)">▦</div><span>周报.xlsx</span></div>
+  </div>
+  <div class="sm-foot">
+    <span>WU · 本地账户</span><span>◓ 已连接</span>
+    <button class="power" onclick="showToast('演示原型：电源菜单')">⏻ 电源</button>
+  </div>
+</div>
+
+<div class="ctx-menu" id="dockCtx" hidden></div>
+<div class="ctx-menu" id="desktopCtx" hidden></div>
+
+<div class="mini-toast" id="miniToast"></div>
+
+<script>
+/* ── 通用 ── */
+let toastTimer;
+function showToast(msg){
+  const t=document.getElementById('miniToast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1700);
+}
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* 时钟 */
+function tick(){
+  const d = new Date();
+  const p = n => String(n).padStart(2,'0');
+  document.getElementById('clockTime').textContent = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const week = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
+  document.getElementById('clockDate').textContent = `${d.getMonth()+1}月${d.getDate()}日 ${week}`;
+}
+tick(); setInterval(tick, 1000);
+
+/* ── 胶囊展开面板 ── */
+let activePanel = null;
+function openPanel(id){
+  if(activePanel === id){ closePanel(); return; }
+  document.querySelectorAll('.popover').forEach(p=>p.hidden = true);
+  const p = document.getElementById('panel-'+id);
+  if(!p) return;
+  p.hidden = false;
+  activePanel = id;
+  document.body.classList.add('popover-open');
+  document.getElementById('pill').classList.add('open');
+  document.querySelectorAll('.mod').forEach(m=>m.classList.toggle('active', m.dataset.panel===id));
+}
+function closePanel(){
+  activePanel = null;
+  document.querySelectorAll('.popover').forEach(p=>p.hidden = true);
+  document.body.classList.remove('popover-open');
+  document.getElementById('pill').classList.remove('open');
+  document.querySelectorAll('.mod').forEach(m=>m.classList.remove('active'));
+}
+document.addEventListener('click', e=>{
+  const mod = e.target.closest('.mod');
+  if(mod){ closeStart(); hideCtx(); openPanel(mod.dataset.panel); return; }
+  if(e.target.closest('.ctx-menu')) return;
+  if(e.target.closest('.popover') || e.target.closest('.pill') || e.target.closest('.hintbar')){
+    closeStart(); hideCtx(); return;
+  }
+  closePanel(); closeStart(); hideCtx();
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'){ closePanel(); closeStart(); hideCtx(); }
+});
+
+/* ── 日历 + 待办 ── */
+const today = new Date();
+let calYear = today.getFullYear(), calMonth = today.getMonth(), selectedDay = today.getDate();
+const eventDays = new Set([3, 10, 18, 25]);
+let todos = [
+  { text:'整理方案评审材料', due:'今天 10:00', done:false },
+  { text:'回复客户报价邮件', due:'今天 16:30', done:false },
+  { text:'预约年度体检', due:'周五', done:false },
+  { text:'提交上周周报', due:'昨天', done:true },
+];
+function renderCalendar(){
+  document.getElementById('calTitle').textContent = `${calYear}年${calMonth+1}月`;
+  const first = new Date(calYear, calMonth, 1);
+  const offset = (first.getDay() + 6) % 7; // 周一为一周起点
+  const days = new Date(calYear, calMonth+1, 0).getDate();
+  const prevDays = new Date(calYear, calMonth, 0).getDate();
+  const cells = [];
+  for(let i=0;i<offset;i++) cells.push({d:prevDays-offset+1+i, other:true});
+  for(let d=1;d<=days;d++) cells.push({d, other:false});
+  while(cells.length % 7 !== 0) cells.push({d:cells.length-offset-days+1, other:true});
+  const isThisMonth = calYear===today.getFullYear() && calMonth===today.getMonth();
+  document.getElementById('calGrid').innerHTML = cells.map(c=>{
+    const cls = ['cal-cell', c.other?'cell-other':'',
+      isThisMonth && !c.other && c.d===today.getDate() ? 'today':'',
+      !c.other && c.d===selectedDay ? 'selected':''].filter(Boolean).join(' ');
+    const hasEvent = !c.other && (isThisMonth ? eventDays.has(c.d) : c.d % 9 === 0);
+    return `<div class="${cls}" onclick="pickDay(${c.d},${c.other?1:0})">${c.d}${hasEvent?'<i class="evt"></i>':''}</div>`;
+  }).join('');
+}
+function pickDay(d, other){
+  if(other) return;
+  selectedDay = d; renderCalendar();
+  showToast(`${calMonth+1}月${d}日 · ${eventDays.has(d)?'2 项日程':'暂无日程'}`);
+}
+document.getElementById('calPrev').onclick = ()=>{ calMonth--; if(calMonth<0){calMonth=11;calYear--;} renderCalendar(); };
+document.getElementById('calNext').onclick = ()=>{ calMonth++; if(calMonth>11){calMonth=0;calYear++;} renderCalendar(); };
+document.getElementById('calToday').onclick = ()=>{ calYear=today.getFullYear(); calMonth=today.getMonth(); selectedDay=today.getDate(); renderCalendar(); };
+function renderTodos(){
+  const left = todos.filter(t=>!t.done).length;
+  document.getElementById('todoCount').textContent = `${left} 项未完成`;
+  document.getElementById('todoList').innerHTML = todos.map((t,i)=>`
+    <div class="todo ${t.done?'done':''}">
+      <span class="todo-check" onclick="toggleTodo(${i})">✓</span>
+      <span class="todo-text">${esc(t.text)}<small>${esc(t.due)}</small></span>
+    </div>`).join('') || '<div style="font-size:11px;color:var(--text-muted);padding:10px">今天没有待办</div>';
+}
+function toggleTodo(i){ todos[i].done = !todos[i].done; renderTodos(); }
+document.getElementById('todoInput').addEventListener('keydown', e=>{
+  if(e.key!=='Enter') return;
+  const v = e.target.value.trim(); if(!v) return;
+  todos.unshift({text:v, due:'今天', done:false}); e.target.value=''; renderTodos(); showToast('待办已添加');
+});
+renderCalendar(); renderTodos();
+
+/* ── 逐时天气 ── */
+const hours = [
+  ['现在','⛅',18,62],['14时','☀',20,55],['16时','☀',21,48],['18时','⛅',19,60],['20时','☁',17,70],['22时','☁',15,76]
+];
+document.getElementById('hourList').innerHTML = hours.map(([h,ic,t,p])=>`
+  <div class="hour-row"><span class="h">${h}</span><span class="ic">${ic}</span>
+    <span class="bar"><i style="width:${p}%"></i></span><span class="t">${t}°</span></div>`).join('');
+
+/* ── 邮件列表 + 正文 ── */
+const mails = [
+  { from:'GitHub', addr:'noreply@github.com', time:'10:24', subject:'您的登录验证码', tag:'验证码', code:true,
+    preview:'验证码 482913 用于完成登录，10 分钟内有效。',
+    body:['你好，', '我们收到一个登录你的 GitHub 账户的请求。请使用下面的验证码完成登录：', '如果这不是你本人操作，可以忽略这封邮件，你的账户仍然安全。'],
+    code:'482913' },
+  { from:'张伟', addr:'zhangwei@company.com', time:'09:47', subject:'Re: 方案评审时间调整', tag:'工作', code:false,
+    preview:'明天上午的评审改到 10 点，会议室 B2，记得带上最新版原型。',
+    body:['李工，', '明天上午的方案评审改到 10 点，会议室 B2。请带上最新版原型，另外把天气数据源那部分也过一遍。', '谢谢！'] },
+  { from:'网易云音乐', addr:'notify@music.163.com', time:'昨天', subject:'你关注的歌手发布了新歌', tag:'订阅', code:false,
+    preview:'《晚风信笺》已上线，点击收听完整专辑。',
+    body:['你关注的歌手发布了新作品。', '《晚风信笺》已上线，本周五 20:00 还有线上首唱会。'] },
+];
+let mailIndex = 0, readMails = new Set();
+function renderMailList(){
+  document.getElementById('mailList').innerHTML = mails.map((m,i)=>`
+    <div class="mail-item ${i===mailIndex?'active':''}" onclick="selectMail(${i})">
+      <div class="row1"><b>${esc(m.from)}</b><time>${m.time}</time></div>
+      <p>${esc(m.preview)}</p>
+      <span class="tag ${m.code?'code':''}">${m.tag}</span>
+    </div>`).join('');
+  document.getElementById('mailBadge').textContent = mails.filter((_,i)=>!readMails.has(i)).length;
+}
+function selectMail(i){
+  mailIndex = i; readMails.add(i);
+  const m = mails[i];
+  document.getElementById('mailRead').innerHTML = `
+    <h3>${esc(m.subject)}</h3>
+    <div class="meta">${esc(m.from)} &lt;${esc(m.addr)}&gt; · ${m.time}</div>
+    <div class="body">${m.body.map(p=>`<p>${esc(p)}</p>`).join('')}</div>
+    ${m.code?`<div class="code-box"><span class="num">${m.code}</span><span class="info">10 分钟内有效<br>已自动抽取，不会进入剪贴板历史</span><button class="copy-btn" onclick="copyCode('${m.code}')">复制验证码</button></div>`:''}
+    <div class="mail-actions">
+      <button class="btn-s" onclick="showToast('演示原型：已在邮件客户端中打开')">在客户端打开</button>
+      <button class="btn-s" onclick="showToast('已标记为未读')">标记未读</button>
+    </div>`;
+  renderMailList();
+}
+function copyCode(code){
+  if(navigator.clipboard) navigator.clipboard.writeText(code).catch(()=>{});
+  showToast(`已复制验证码 ${code}`);
+}
+renderMailList(); selectMail(0);
+
+/* ── 剪贴板历史 ── */
+const clips = [
+  ['常用地址：广东省深圳市南山区','置顶',true],
+  ['482913','10:24',false],
+  ['https://github.com/luminalab/prototype','09:51',false],
+  ['明天 10:00 会议室 B2 方案评审','昨天',false],
+  ['var surface = theme.token("dock");','昨天',false],
+  ['185****3921','周二',false],
+];
+document.getElementById('clipList').innerHTML = clips.map(([text,time,pinned],i)=>`
+  <div class="clip-row ${pinned?'pinned':''}" onclick="copyClip(${i})">
+    <span class="idx">${i+1}</span><span>${esc(text)}</span><small>${time}</small>
+  </div>`).join('');
+function copyClip(i){
+  if(navigator.clipboard) navigator.clipboard.writeText(clips[i][0]).catch(()=>{});
+  showToast('已复制到剪贴板');
+}
+
+/* ── 横幅关闭 ── */
+function dismiss(el){ el.classList.add('dismiss'); setTimeout(()=>el.remove(), 260); }
+
+/* ── 开始菜单 ── */
+function openStart(e){
+  if(e) e.stopPropagation();
+  closePanel(); hideCtx();
+  document.getElementById('startmenu').classList.toggle('open');
+}
+function closeStart(){ document.getElementById('startmenu').classList.remove('open'); }
+
+/* ── 右键菜单 ── */
+function hideCtx(){
+  document.getElementById('dockCtx').hidden = true;
+  document.getElementById('desktopCtx').hidden = true;
+}
+function ctxAction(e, msg){ e.stopPropagation(); hideCtx(); showToast(msg); }
+function showCtx(id, x, y, html){
+  const el = document.getElementById(id);
+  el.innerHTML = html; el.hidden = false;
+  const r = el.getBoundingClientRect();
+  let left = x, top = y;
+  if(left + r.width > innerWidth - 8) left = Math.max(8, x - r.width);
+  if(top + r.height > innerHeight - 8) top = Math.max(8, innerHeight - r.height - 8);
+  el.style.left = left+'px'; el.style.top = top+'px';
+}
+function dockMenuHtml(item){
+  if(item && item.classList.contains('tray-item')){
+    return `
+      <div class="ctx-item" onclick="ctxAction(event,'已打开声音设置')"><span class="ci">◖</span>声音设置</div>
+      <div class="ctx-item" onclick="ctxAction(event,'已打开网络设置')"><span class="ci">≋</span>网络和 Internet</div>
+      <div class="ctx-item" onclick="ctxAction(event,'已打开输入法设置')"><span class="ci">拼</span>输入法设置</div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" onclick="ctxAction(event,'已打开任务栏设置')"><span class="ci">⚙</span>任务栏设置</div>`;
+  }
+  const name = item ? (item.dataset.tip || '应用') : '任务栏';
+  return `
+    <div class="ctx-item" onclick="ctxAction(event,'已打开：${name}')"><span class="ci">↗</span>打开<span class="key">Enter</span></div>
+    <div class="ctx-item" onclick="ctxAction(event,'已以管理员身份启动')"><span class="ci">♛</span>以管理员身份运行<span class="key">@admin</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="ctxAction(event,'已固定到 Dock')"><span class="ci">⌖</span>固定到 Dock</div>
+    <div class="ctx-item" onclick="ctxAction(event,'已打开文件所在位置')"><span class="ci">▤</span>打开文件位置</div>
+    <div class="ctx-item" onclick="ctxAction(event,'已打开应用属性')"><span class="ci">⚙</span>属性</div>`;
+}
+function desktopMenuHtml(){
+  return `
+    <div class="ctx-item has-sub"><span class="ci">▦</span>查看<span class="key">›</span>
+      <div class="submenu">
+        <div class="ctx-item" onclick="ctxAction(event,'已切换大图标')">大图标</div>
+        <div class="ctx-item" onclick="ctxAction(event,'已切换中等图标')">中等图标</div>
+        <div class="ctx-item" onclick="ctxAction(event,'已切换小图标')">小图标</div>
+        <div class="ctx-sep"></div>
+        <div class="ctx-item" onclick="ctxAction(event,'已自动排列图标')">自动排列图标</div>
+      </div>
+    </div>
+    <div class="ctx-item has-sub"><span class="ci">⇅</span>排序方式<span class="key">›</span>
+      <div class="submenu">
+        <div class="ctx-item" onclick="ctxAction(event,'已按名称排序')">名称</div>
+        <div class="ctx-item" onclick="ctxAction(event,'已按类型排序')">类型</div>
+        <div class="ctx-item" onclick="ctxAction(event,'已按修改日期排序')">修改日期</div>
+      </div>
+    </div>
+    <div class="ctx-item" onclick="ctxAction(event,'桌面已刷新')"><span class="ci">↻</span>刷新<span class="key">F5</span></div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="ctxAction(event,'已粘贴到桌面')"><span class="ci">⎘</span>粘贴<span class="key">Ctrl+V</span></div>
+    <div class="ctx-item has-sub"><span class="ci">＋</span>新建<span class="key">›</span>
+      <div class="submenu">
+        <div class="ctx-item" onclick="ctxAction(event,'已新建文件夹')">文件夹</div>
+        <div class="ctx-item" onclick="ctxAction(event,'已新建文本文档')">文本文档</div>
+        <div class="ctx-item" onclick="ctxAction(event,'已新建快捷方式')">快捷方式</div>
+      </div>
+    </div>
+    <div class="ctx-sep"></div>
+    <div class="ctx-item" onclick="ctxAction(event,'已打开显示设置')"><span class="ci">▣</span>显示设置</div>
+    <div class="ctx-item" onclick="ctxAction(event,'已打开个性化')"><span class="ci">◐</span>个性化</div>
+    <div class="ctx-item" onclick="ctxAction(event,'已打开终端')"><span class="ci">_</span>在终端中打开<span class="key">@admin</span></div>`;
+}
+document.getElementById('dock').addEventListener('contextmenu', e=>{
+  e.preventDefault(); e.stopPropagation();
+  closePanel(); closeStart();
+  const item = e.target.closest('.dock-item');
+  showCtx('dockCtx', e.clientX, e.clientY, dockMenuHtml(item));
+});
+document.addEventListener('contextmenu', e=>{
+  if(e.target.closest('.dock, .pill, .popover, .hintbar, .startmenu, .ctx-menu, .banner, .weather')) return;
+  e.preventDefault();
+  closePanel(); closeStart();
+  showCtx('desktopCtx', e.clientX, e.clientY, desktopMenuHtml());
+});
+
+/* ── 波浪放大：
+   1) 距离基准用「静止槽位中心」，不能用实时中心（否则图标一边放大一边重算，会抖）
+   2) 改的是 width/height 而非 transform:scale —— 图标真正占据布局空间，
+      flex 会把相邻图标推开，Dock 整体变宽，不再互相压盖
+   3) 鼠标离开后恢复静止尺寸，用 CSS transition 平滑回落 */
+const dock = document.getElementById('dock');
+const items = [...dock.querySelectorAll('.dock-item')];
+const BASE = 46, K = 0.95, R = 170;   // 峰值放大约 1.95x，影响半径 170px
+let mouseX = null, raf = null, baseCenters = [];
+
+function measureBase(){
+  dock.classList.remove('restoring');
+  items.forEach(el=>{ el.style.width=''; el.style.height=''; el.style.fontSize=''; });
+  baseCenters = items.map(el=>{ const r = el.getBoundingClientRect(); return r.left + r.width/2; });
+}
+measureBase();
+window.addEventListener('resize', ()=>{ if(mouseX===null) measureBase(); });
+
+function animate(){
+  items.forEach((el,i)=>{
+    let s = 1;
+    if(mouseX !== null){
+      const d = Math.abs(baseCenters[i] - mouseX);
+      if(d < R){ const t = 1 - d/R; s = 1 + K * t * t; }
+    }
+    const size = (BASE * s).toFixed(2);
+    el.style.width = size+'px';
+    el.style.height = size+'px';
+    el.style.fontSize = (20*s).toFixed(1)+'px';
+  });
+  if(mouseX !== null){ raf = requestAnimationFrame(animate); }
+  else { raf = null; }
+}
+dock.addEventListener('mousemove', e=>{
+  mouseX = e.clientX;
+  if(!raf) raf = requestAnimationFrame(animate);
+});
+dock.addEventListener('mouseleave', ()=>{
+  mouseX = null;
+  if(raf){ cancelAnimationFrame(raf); raf=null; }
+  dock.classList.add('restoring');
+  items.forEach(el=>{ el.style.width=''; el.style.height=''; el.style.fontSize=''; });
+  setTimeout(()=>dock.classList.remove('restoring'), 300);
+});
+
+/* ── 胶囊形态切换 ── */
+const notchBtn = document.getElementById('notchBtn');
+notchBtn.onclick = ()=>{
+  closePanel();
+  const on = document.body.classList.toggle('notch-mode');
+  notchBtn.textContent = on ? '浮动胶囊' : '刘海模式';
+  showToast(on ? '已切换吸顶刘海模式' : '已切换浮动胶囊');
+};
+
+/* ── 主题切换 ── */
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.onclick = ()=>{
+  const light = document.body.dataset.theme==='light';
+  document.body.dataset.theme = light ? 'dark' : 'light';
+  themeBtn.textContent = light ? '切换浅色' : '切换深色';
+};
+</script>
+</body>
+</html>
