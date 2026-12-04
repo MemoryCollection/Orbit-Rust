@@ -30,6 +30,7 @@
 #[path = "platform/window.rs"] mod window;
 
 // ── ui：渲染后端 / 主题 / 设置页 ──────────────────────────
+#[path = "ui/dcomp.rs"] mod dcomp;
 #[path = "ui/dockview.rs"] mod dockview;
 #[path = "ui/egui_soft.rs"] mod egui_soft;
 #[path = "ui/musicbarview.rs"] mod musicbarview;

@@ -17,7 +17,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, LoadCursorW, PostMessageW, RegisterClassW, SetWindowPos,
     ShowWindow, HMENU, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST, IDC_ARROW, SWP_NOACTIVATE, SW_HIDE,
     SW_SHOWNOACTIVATE, WM_APP, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONDOWN,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WNDCLASSW,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WNDCLASSW,
 };
 
 use crate::config as cfg;
@@ -42,6 +43,9 @@ thread_local! {
     /// 鼠标是否压在封面上（决定按钮底色）
     static HOVER: Cell<bool> = const { Cell::new(false) };
     static TRACKED: Cell<bool> = const { Cell::new(false) };
+    /// 现代化渲染层（阶段 A 试点）：DirectComposition 视觉树 + DWM 亚克力。
+    /// 懒初始化：窗口建好后首次 show() 才 attach（此时才知道尺寸）。
+    static LAYER: RefCell<Option<crate::dcomp::DcompLayer>> = const { RefCell::new(None) };
 }
 
 /// 已经画在屏幕上的那条音乐条
@@ -88,7 +92,8 @@ pub fn init(instance: HINSTANCE, owner: HWND) {
         };
         RegisterClassW(&wc);
         if let Ok(h) = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            // 阶段 A 试点：NCRB 窗口 + DirectComposition（替代 WS_EX_LAYERED）
+            WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             w!("ORBIT_MUSICBAR"),
             PCWSTR::null(),
             WS_POPUP,
@@ -185,9 +190,22 @@ pub fn show(v: &View) {
                 let rgba = crate::musicbarview::paint(
                     soft, w, hh, scale, &shown.text, v.font, v.cover, angle, v.playing, shown.hovered,
                 );
-                // egui 软件后端输出已是预乘 RGBA，直接换 BGRA 上屏
+                // egui 软件后端输出已是预乘 RGBA，换 BGRA 后交 DirectComposition 上屏
                 let bgra = render::premultiplied_rgba_to_bgra(&rgba);
-                render::present(h, &bgra, w, hh);
+                LAYER.with(|cell| {
+                    let mut slot = cell.borrow_mut();
+                    if slot.is_none() {
+                        match crate::dcomp::DcompLayer::attach(h, w as u32, hh as u32) {
+                            Ok(l) => *slot = Some(l),
+                            Err(e) => crate::tlog!("[musicbar] DcompLayer attach 失败：{e:?}"),
+                        }
+                    }
+                    if let Some(layer) = slot.as_mut() {
+                        if let Err(e) = layer.present(&bgra, w, hh) {
+                            crate::tlog!("[musicbar] DcompLayer present 失败：{e:?}");
+                        }
+                    }
+                });
                 SHOWN.with(|s| *s.borrow_mut() = Some(shown));
             }
             let _ = SetWindowPos(h, HWND_TOPMOST, x, y, w, hh, SWP_NOACTIVATE);

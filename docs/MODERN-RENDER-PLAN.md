@@ -146,12 +146,16 @@ impl DcompLayer {
 ### 阶段 A — 地基：DcompLayer 原型验证（先做，失败则调整方案）
 
 - [ ] A1. Cargo.toml 加 `DirectComposition` / `Dxgi` / `Dxgi_Common` / `Direct3D11` features。
-- [ ] A2. 新建 `src/ui/dcomp.rs`，实现 `DcompLayer::new / present / resize / set_offset`。
-- [ ] A3. 在 `main.rs` 加模块声明。
-- [ ] A4. 拿**天气卡**（最简单的 WS_CHILD 窗口）做试点：窗口样式改 NCRB，接 DcompLayer，设 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`。
-- [ ] A5. 实机验证：真模糊可见、圆角正常、鼠标穿透正常、无闪烁。
-- [ ] A6. 提交：`feat(stage-A): DirectComposition 渲染底座原型验证`。
+- [x] A1. Cargo.toml 加 `DirectComposition` / `Dxgi` / `Dxgi_Common` / `Direct3D` / `Direct3D11` features（已加，Direct3D 为 D3D_DRIVER_TYPE 所需）。
+- [x] A2. 新建 `src/ui/dcomp.rs`，实现 `DcompLayer::attach / present / resize`。
+  - 实现选择：自建 D3D11 纹理（DYNAMIC + CPU_WRITE + BGRA）→ `visual.SetContent(texture as IUnknown)` → 每帧 `Map(WRITE_DISCARD)` 逐行写 BGRA → `Unmap` → `Commit`。**不用 BeginDraw/EndDraw**（windows 0.58 只支持 COM 接口，HDC 路径走不通）。
+- [x] A3. 在 `main.rs` 加模块声明。
+- [x] A4. 试点窗口：**音乐条**（原计划是天气卡，但天气卡是挂 WorkerW 的 WS_CHILD 且只画字不画底板，DWM 系统背景对桌面子窗口不生效，改不了。音乐条是顶层 popup + 半透明底板 + 独立 hit-test，更合适）。窗口样式改 NCRB，接 DcompLayer，设 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`。
+- [ ] A5. **实机验证（待用户执行）**：真模糊可见、圆角正常、鼠标穿透正常（只有封面圆接鼠标）、无闪烁、无残影。
+- [ ] A6. 提交：`feat(stage-A): DirectComposition 渲染底座原型验证`（代码已就绪，待 A5 通过后提交）。
 - **验收门槛**：A5 全部通过才继续；若不通过，记录原因并回到第 2 节铁律 3 与用户重新确认，不要硬推。
+
+**阶段 A 编译状态**：`cargo build --release` 通过，零警告（2026-12-04）。
 
 ### 阶段 B — 全量窗口迁移
 
@@ -251,7 +255,7 @@ impl DcompLayer {
 | 日期 | 阶段 | 状态 |
 | --- | --- | --- |
 | 2026-12-04 | 准备 | 基线提交 `1ff3006`，备份分支 `backup/pre-modern-render`，main 待改造 |
-| — | A | 未开始 |
+| 2026-12-04 | A | 代码完成、编译通过、零警告；试点=音乐条；**待用户实机验证 A5** |
 | — | B | 未开始 |
 | — | C | 未开始 |
 | — | D | 未开始 |
