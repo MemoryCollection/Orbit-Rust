@@ -148,7 +148,9 @@ impl DcompLayer {
 - [ ] A1. Cargo.toml 加 `DirectComposition` / `Dxgi` / `Dxgi_Common` / `Direct3D11` features。
 - [x] A1. Cargo.toml 加 `DirectComposition` / `Dxgi` / `Dxgi_Common` / `Direct3D` / `Direct3D11` features（已加，Direct3D 为 D3D_DRIVER_TYPE 所需）。
 - [x] A2. 新建 `src/ui/dcomp.rs`，实现 `DcompLayer::attach / present / resize`。
-  - 实现选择：自建 D3D11 纹理（DYNAMIC + CPU_WRITE + BGRA）→ `visual.SetContent(texture as IUnknown)` → 每帧 `Map(WRITE_DISCARD)` 逐行写 BGRA → `Unmap` → `Commit`。**不用 BeginDraw/EndDraw**（windows 0.58 只支持 COM 接口，HDC 路径走不通）。
+  - **实现选择（2026-12-04 修正）**：`dcomp.CreateSurface(w, h, BGRA8, PREMULTIPLIED)` → `visual.SetContent(surface as IDCompositionSurface)` → 每帧 `surface.BeginDraw::<IDXGISurface>()` → `cast::<ID3D11Texture2D>()` → `Map(WRITE_DISCARD)` 逐行写 BGRA → `Unmap` → `EndDraw` → `Commit`。
+  - **踩坑**：首版用"自建 D3D11 纹理 + `SetContent(texture as IUnknown)`"，实机 `attach` 每帧报 `E_INVALIDARG (0x80070057)`，NCRB 窗口不显示任何内容（看不见音乐条）。查微软文档确认 `SetContent` 只接受 `IDCompositionSurface` / `IDXGISwapChain1` / `CreateSurfaceFromHandle` 包装对象，**不接受裸 D3D11 纹理**。已改为 `CreateSurface` 路径。`attach` 每一步都加了 `[dcomp] xxx 失败` 日志，以后出错能直接看是哪一步。
+  - `CreateTargetForHwnd` 的 `topmost` 用 `true`（NCRB 窗口没有重定向位图，视觉树必须放最上层）。
 - [x] A3. 在 `main.rs` 加模块声明。
 - [x] A4. 试点窗口：**音乐条**（原计划是天气卡，但天气卡是挂 WorkerW 的 WS_CHILD 且只画字不画底板，DWM 系统背景对桌面子窗口不生效，改不了。音乐条是顶层 popup + 半透明底板 + 独立 hit-test，更合适）。窗口样式改 NCRB，接 DcompLayer，设 `DWMWA_SYSTEMBACKDROP_TYPE=DWMSBT_TRANSIENTWINDOW`。
 - [ ] A5. **实机验证（待用户执行）**：真模糊可见、圆角正常、鼠标穿透正常（只有封面圆接鼠标）、无闪烁、无残影。
@@ -255,7 +257,7 @@ impl DcompLayer {
 | 日期 | 阶段 | 状态 |
 | --- | --- | --- |
 | 2026-12-04 | 准备 | 基线提交 `1ff3006`，备份分支 `backup/pre-modern-render`，main 待改造 |
-| 2026-12-04 | A | 代码完成、编译通过、零警告；试点=音乐条；**待用户实机验证 A5** |
+| 2026-12-04 | A | 首版实机失败：`SetContent` 传裸纹理 → E_INVALIDARG，音乐条不显示；已改 `CreateSurface` 路径，编译通过；**待用户重新实机验证 A5** |
 | — | B | 未开始 |
 | — | C | 未开始 |
 | — | D | 未开始 |

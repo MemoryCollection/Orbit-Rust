@@ -2,9 +2,12 @@
 //!
 //! 取代分层窗口的 `UpdateLayeredWindow`：
 //! - 窗口样式用 `WS_EX_NOREDIRECTIONBITMAP`（不再用 `WS_EX_LAYERED`）；
-//! - 每个窗口建 DirectComposition 视觉树：Device → Target → Visual，Visual 的内容
-//!   直接设成一张 D3D11 纹理（`IDXGISurface`），纹理建为 DYNAMIC + CPU_WRITE；
-//! - 每帧 `Map(WRITE_DISCARD)` 写入预乘 BGRA 再 `Unmap`——内容与旧 `render::present`
+//! - 每个窗口建 DirectComposition 视觉树：Device → Target → Visual，
+//!   Visual 的内容是 `IDCompositionSurface`（`SetContent` 只接受
+//!   IDCompositionSurface / IDXGISwapChain1 / CreateSurfaceFromHandle 包装对象，
+//!   **不接受裸 D3D11 纹理**——阶段 A 首版就是栽在这里，E_INVALIDARG）；
+//! - 每帧 `surface.BeginDraw(IDXGISurface)` → 拿 D3D11 纹理 → `Map(WRITE_DISCARD)`
+//!   写入预乘 BGRA → `Unmap` → `EndDraw` → `Commit`。内容与旧 `render::present`
 //!   同源，**egui 绘制层零改动**；
 //! - `DXGI_ALPHA_MODE_PREMULTIPLIED` 语义保留逐像素透明与圆角；
 //! - 窗口背后叠加 `DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW`（亚克力），
@@ -13,46 +16,55 @@
 //! 用法：
 //! ```ignore
 //! let layer = DcompLayer::attach(hwnd)?;   // 建视觉树 + 亚克力（一次）
-//! layer.present(&bgra, w, h)?;              // 每帧贴内容（尺寸变了自动重建纹理）
+//! layer.present(&bgra, w, h)?;              // 每帧贴内容（尺寸变了自动重建 surface）
 //! ```
-//!
-//! 阶段 A 待实机验证的点（见 docs/MODERN-RENDER-PLAN.md 风险登记册）：
-//! - `WS_EX_NOACTIVATE` 窗口上亚克力是否退化成纯色（Mica 会，Acrylic 理论上不会）；
-//! - `WS_EX_NOREDIRECTIONBITMAP` 与鼠标穿透 hit-test 的组合行为；
-//! - Map/Unmap 每帧写入的性能开销。
 
 use windows::core::{Interface, IUnknown};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HMODULE, HWND, POINT};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_BIND_RENDER_TARGET,
-    D3D11_CPU_ACCESS_WRITE, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_WRITE_DISCARD,
-    D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DYNAMIC,
+    D3D11CreateDevice, D3D11_MAPPED_SUBRESOURCE, ID3D11Device, ID3D11DeviceContext,
+    ID3D11Texture2D, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_WRITE_DISCARD,
+    D3D11_SDK_VERSION,
 };
 use windows::Win32::Graphics::DirectComposition::{
-    DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
+    DCompositionCreateDevice, IDCompositionDevice, IDCompositionSurface, IDCompositionTarget,
+    IDCompositionVisual,
 };
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
+    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISurface};
 
 /// 一个窗口的 DirectComposition 合成层。窗口销毁时随所属结构一起 drop。
 pub struct DcompLayer {
     /// 持有 D3D device 保活（DComp device 从它的 DXGI device 创建）
     _d3d: ID3D11Device,
     ctx: ID3D11DeviceContext,
-    /// 承载内容的纹理（尺寸变化时重建）
-    tex: ID3D11Texture2D,
+    /// 承载内容的 surface（尺寸变化时重建）
+    surface: IDCompositionSurface,
     visual: IDCompositionVisual,
     /// 根视觉树宿主，按窗口持有
     _target: IDCompositionTarget,
     dcomp: IDCompositionDevice,
     w: u32,
     h: u32,
+}
+
+/// 给失败点打标签，避免只看到"参数错误"却不知道是哪一步。
+macro_rules! step {
+    ($label:literal, $expr:expr) => {
+        match $expr {
+            Ok(v) => v,
+            Err(e) => {
+                crate::tlog!("[dcomp] {} 失败: {:?}", $label, e);
+                return Err(e);
+            }
+        }
+    };
 }
 
 impl DcompLayer {
@@ -63,50 +75,67 @@ impl DcompLayer {
             // 1) D3D11 设备（BGRA 支持是 DirectComposition 的硬性要求）
             let mut device: Option<ID3D11Device> = None;
             let mut ctx: Option<ID3D11DeviceContext> = None;
-            D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
-                windows::Win32::Foundation::HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut ctx),
-            )?;
+            step!(
+                "D3D11CreateDevice",
+                D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut ctx),
+                )
+            );
             let d3d = device.ok_or_else(no_device)?;
             let ctx = ctx.ok_or_else(no_device)?;
 
             // 2) D3D device → DXGI device → DirectComposition device
-            let dxgi: IDXGIDevice = d3d.cast()?;
-            let dcomp: IDCompositionDevice = DCompositionCreateDevice(&dxgi)?;
+            let dxgi: IDXGIDevice = step!("d3d→IDXGIDevice", d3d.cast());
+            let dcomp: IDCompositionDevice =
+                step!("DCompositionCreateDevice", DCompositionCreateDevice(&dxgi));
 
-            // 3) 目标(窗口) → 视觉 → 纹理内容
-            let target = dcomp.CreateTargetForHwnd(hwnd, false)?;
-            let visual = dcomp.CreateVisual()?;
-            let w = w.max(1);
-            let h = h.max(1);
-            let tex = Self::make_texture(&d3d, w, h)?;
-            // ID3D11Texture2D 实现了 IDXGISurface；DirectComposition 的 SetContent
-            // 接受任意 IUnknown，传纹理本体即可（内部按 IDXGISurface 使用）。
-            let content: IUnknown = tex.cast()?;
-            visual.SetContent(Some(&content))?;
-            target.SetRoot(&visual)?;
-            dcomp.Commit()?;
+            // 3) 目标(窗口) → 视觉 → surface 内容
+            //    topmost=true：NCRB 窗口没有重定向位图，视觉树必须放最上层
+            let target = step!(
+                "CreateTargetForHwnd",
+                dcomp.CreateTargetForHwnd(hwnd, true)
+            );
+            let visual = step!("CreateVisual", dcomp.CreateVisual());
+            let (w, h) = (w.max(1), h.max(1));
+            let surface = step!(
+                "CreateSurface",
+                dcomp.CreateSurface(
+                    w,
+                    h,
+                    DXGI_FORMAT_B8G8R8A8_UNORM,
+                    DXGI_ALPHA_MODE_PREMULTIPLIED,
+                )
+            );
+            step!(
+                "SetContent",
+                visual.SetContent(Some(&surface as &IUnknown))
+            );
+            step!("SetRoot", target.SetRoot(&visual));
+            step!("Commit(attach)", dcomp.Commit());
 
             // 4) DWM 亚克力背景（真模糊，由 DWM 合成）
             let backdrop = DWMSBT_TRANSIENTWINDOW.0 as i32;
-            let _ = DwmSetWindowAttribute(
+            if let Err(e) = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_SYSTEMBACKDROP_TYPE,
                 &backdrop as *const i32 as *const core::ffi::c_void,
                 std::mem::size_of::<i32>() as u32,
-            );
+            ) {
+                crate::tlog!("[dcomp] DwmSetWindowAttribute 失败（不影响显示）: {:?}", e);
+            }
 
             Ok(Self {
                 _d3d: d3d,
                 ctx,
-                tex,
+                surface,
                 visual,
                 _target: target,
                 dcomp,
@@ -116,40 +145,28 @@ impl DcompLayer {
         }
     }
 
-    unsafe fn make_texture(
-        d3d: &ID3D11Device,
-        w: u32,
-        h: u32,
-    ) -> windows::core::Result<ID3D11Texture2D> {
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: w,
-            Height: h,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-            Usage: D3D11_USAGE_DYNAMIC,
-            BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
-            CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
-            MiscFlags: 0,
-        };
-        let mut tex: Option<ID3D11Texture2D> = None;
-        d3d.CreateTexture2D(&desc, None, Some(&mut tex))?;
-        tex.ok_or_else(no_device)
-    }
-
-    /// 尺寸变化时重建纹理（DirectComposition 内容尺寸固定）。
+    /// 尺寸变化时重建 surface（DirectComposition 内容尺寸固定）。
     pub fn resize(&mut self, w: u32, h: u32) -> windows::core::Result<()> {
         let (w, h) = (w.max(1), h.max(1));
         if w == self.w && h == self.h {
             return Ok(());
         }
         unsafe {
-            let tex = Self::make_texture(&self._d3d, w, h)?;
-            let content: IUnknown = tex.cast()?;
-            self.visual.SetContent(Some(&content))?;
-            self.dcomp.Commit()?;
-            self.tex = tex;
+            let surface = step!(
+                "CreateSurface(resize)",
+                self.dcomp.CreateSurface(
+                    w,
+                    h,
+                    DXGI_FORMAT_B8G8R8A8_UNORM,
+                    DXGI_ALPHA_MODE_PREMULTIPLIED,
+                )
+            );
+            step!(
+                "SetContent(resize)",
+                self.visual.SetContent(Some(&surface as &IUnknown))
+            );
+            step!("Commit(resize)", self.dcomp.Commit());
+            self.surface = surface;
             self.w = w;
             self.h = h;
         }
@@ -163,15 +180,21 @@ impl DcompLayer {
         }
         self.resize(w as u32, h as u32)?;
         unsafe {
-            let mut mapped: windows::Win32::Graphics::Direct3D11::D3D11_MAPPED_SUBRESOURCE =
-                std::mem::zeroed();
-            self.ctx.Map(
-                &self.tex,
-                0,
-                D3D11_MAP_WRITE_DISCARD,
-                0,
-                Some(&mut mapped),
-            )?;
+            // windows 0.58 提供泛型 BeginDraw<T>：直接请求 IDXGISurface
+            let mut offset = POINT::default();
+            let surf: IDXGISurface = step!(
+                "BeginDraw",
+                self.surface.BeginDraw::<IDXGISurface>(None, &mut offset)
+            );
+            // DComp 创建的 surface 内部就是 D3D11 纹理，可 cast 到 ID3D11Texture2D
+            let tex: ID3D11Texture2D = step!("surface→纹理", surf.cast());
+
+            let mut mapped: D3D11_MAPPED_SUBRESOURCE = std::mem::zeroed();
+            step!(
+                "Map",
+                self.ctx
+                    .Map(&tex, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))
+            );
             let dst = mapped.pData as *mut u8;
             if !dst.is_null() {
                 let row_bytes = (w as usize) * 4;
@@ -185,8 +208,9 @@ impl DcompLayer {
                     );
                 }
             }
-            self.ctx.Unmap(&self.tex, 0);
-            self.dcomp.Commit()?;
+            self.ctx.Unmap(&tex, 0);
+            step!("EndDraw", self.surface.EndDraw());
+            step!("Commit(present)", self.dcomp.Commit());
         }
         Ok(())
     }
